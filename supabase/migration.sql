@@ -255,7 +255,10 @@ CREATE POLICY "Allow Insert Reviews" ON reviews FOR INSERT TO anon, authenticate
 CREATE OR REPLACE FUNCTION trg_fn_validate_and_protect_review()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF auth.role() IS DISTINCT FROM 'authenticated' THEN
+  -- Force pending status for public/anonymous submissions
+  IF auth.role() = 'anon' OR (auth.role() IS NULL AND current_user = 'anon') THEN
+    NEW.status := 'pending';
+  ELSIF NEW.status IS NULL THEN
     NEW.status := 'pending';
   END IF;
 
