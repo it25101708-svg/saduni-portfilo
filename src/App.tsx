@@ -1156,14 +1156,21 @@ export default function App() {
                 {/* Circular Portrait Frame */}
                 <div className="relative w-72 h-72 sm:w-96 sm:h-96 rounded-full p-2 bg-gradient-to-b from-[#f472b6]/50 via-white/10 to-[#c084fc]/50 shadow-2xl">
                   <div className="w-full h-full rounded-full overflow-hidden bg-[#1a1625] relative">
-                    <img
-                      src={store.profile.portraitUrl}
-                      alt={store.profile.name}
-                      style={{
-                        transform: `scale(${store.profile.portraitZoom / 100}) translateY(${store.profile.portraitOffsetY}px)`
-                      }}
-                      className="w-full h-full object-cover transition-transform duration-200"
-                    />
+                    {store.profile.portraitUrl ? (
+                      <img
+                        src={store.profile.portraitUrl}
+                        alt={store.profile.name}
+                        style={{
+                          transform: `scale(${store.profile.portraitZoom / 100}) translateY(${store.profile.portraitOffsetY}px)`
+                        }}
+                        className="w-full h-full object-cover transition-transform duration-200"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#262135] to-[#120f1a] text-purple-300/50">
+                        <User className="w-24 h-24 mb-2 stroke-[1.5]" />
+                        <span className="text-xs font-semibold tracking-widest uppercase text-purple-300/40">Educator</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1223,20 +1230,27 @@ export default function App() {
           </div>
 
           {/* 3 Core Pedagogical Pillars */}
-          <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {store.philosophy.pillars.map((pillar) => (
-              <div
-                key={pillar.id}
-                className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl p-7 space-y-4 transition hover:-translate-y-1 shadow-lg"
-              >
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#f472b6]/20 to-[#c084fc]/20 border border-[#f472b6]/40 flex items-center justify-center text-[#f472b6]">
-                  {renderPillarIcon(pillar.iconName)}
+          {store.philosophy.pillars.length === 0 ? (
+            <div className="mt-8 text-center py-8 px-6 bg-[#262135]/40 rounded-2xl border border-white/10 max-w-md mx-auto">
+              <Sparkles className="w-8 h-8 text-purple-300/40 mx-auto mb-2" />
+              <p className="text-slate-400 text-xs">No pedagogical pillars added yet.</p>
+            </div>
+          ) : (
+            <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+              {store.philosophy.pillars.map((pillar) => (
+                <div
+                  key={pillar.id}
+                  className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl p-7 space-y-4 transition hover:-translate-y-1 shadow-lg"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#f472b6]/20 to-[#c084fc]/20 border border-[#f472b6]/40 flex items-center justify-center text-[#f472b6]">
+                    {renderPillarIcon(pillar.iconName)}
+                  </div>
+                  <h3 className="text-lg font-bold text-white">{pillar.title}</h3>
+                  <p className="text-sm text-[#cbd5e1] leading-relaxed">{pillar.description}</p>
                 </div>
-                <h3 className="text-lg font-bold text-white">{pillar.title}</h3>
-                <p className="text-sm text-[#cbd5e1] leading-relaxed">{pillar.description}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           {/* 2-3 Teaching Photographs Carousel with Fullscreen Zoom */}
           {store.philosophy.photos && store.philosophy.photos.length > 0 && (
@@ -1388,8 +1402,14 @@ export default function App() {
           <div className="mt-16 max-w-4xl mx-auto relative">
             <div className="absolute left-4 sm:left-1/2 top-4 bottom-4 w-0.5 bg-gradient-to-b from-[#f472b6] via-[#c084fc] to-transparent -translate-x-1/2 hidden sm:block" />
 
-            <div className="space-y-12">
-              {store.experiences.map((exp, index) => {
+            {store.experiences.length === 0 ? (
+              <div className="text-center py-12 px-6 bg-[#262135]/40 rounded-3xl border border-white/10 max-w-md mx-auto">
+                <GraduationCap className="w-12 h-12 text-purple-300/40 mx-auto mb-3" />
+                <p className="text-slate-400 text-sm">No career experience entries published yet.</p>
+              </div>
+            ) : (
+              <div className="space-y-12">
+                {store.experiences.map((exp, index) => {
                 const isEven = index % 2 === 0;
                 return (
                   <div
@@ -1455,6 +1475,7 @@ export default function App() {
                 );
               })}
             </div>
+            )}
           </div>
         </div>
       </section>
@@ -1497,33 +1518,44 @@ export default function App() {
 
           {/* Work Cards Grid */}
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
-            {filteredWorks.map((work) => {
-              const currentPhotoIdx = workCardIndices[work.id] || 0;
-              const photoCount = work.images?.length || 0;
-              const currentImg =
-                photoCount > 0
-                  ? work.images[currentPhotoIdx]
-                  : 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80';
+            {filteredWorks.length === 0 ? (
+              <div className="col-span-full text-center py-12 px-6 bg-[#262135]/40 rounded-3xl border border-white/10 max-w-md mx-auto">
+                <BookOpen className="w-12 h-12 text-purple-300/40 mx-auto mb-3" />
+                <p className="text-slate-400 text-sm">No class offerings listed in this category.</p>
+              </div>
+            ) : (
+              filteredWorks.map((work) => {
+                const currentPhotoIdx = workCardIndices[work.id] || 0;
+                const photoCount = work.images?.length || 0;
 
-              return (
-                <div
-                  key={work.id}
-                  className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl overflow-hidden shadow-xl flex flex-col group transition hover:-translate-y-1"
-                >
-                  {/* Photo Carousel Header */}
+                return (
                   <div
-                    className="relative h-64 sm:h-72 w-full bg-[#1a1625] cursor-pointer"
-                    onClick={() => {
-                      setActiveWorkModal(work);
-                      setModalPhotoIndex(currentPhotoIdx);
-                    }}
+                    key={work.id}
+                    className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl overflow-hidden shadow-xl flex flex-col group transition hover:-translate-y-1"
                   >
-                    <img
-                      src={currentImg}
-                      alt={work.title}
-                      className="w-full h-full object-cover transition group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#262135] via-transparent to-black/30" />
+                    {/* Photo Carousel Header */}
+                    <div
+                      className="relative h-64 sm:h-72 w-full bg-[#1a1625] cursor-pointer"
+                      onClick={() => {
+                        if (photoCount > 0) {
+                          setActiveWorkModal(work);
+                          setModalPhotoIndex(currentPhotoIdx);
+                        }
+                      }}
+                    >
+                      {photoCount > 0 ? (
+                        <img
+                          src={work.images[currentPhotoIdx]}
+                          alt={work.title}
+                          className="w-full h-full object-cover transition group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#1a1625] to-[#262135] text-purple-300/40 p-6 text-center">
+                          <BookOpen className="w-12 h-12 mb-2 text-[#f472b6]/40" />
+                          <span className="text-xs font-semibold tracking-wider text-slate-400">Class Offering</span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#262135] via-transparent to-black/30" />
 
                     {/* Category Badge */}
                     <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#120f1a]/80 backdrop-blur-md border border-white/15 text-xs font-bold text-[#f472b6]">
@@ -1599,7 +1631,8 @@ export default function App() {
                   </div>
                 </div>
               );
-            })}
+            })
+            )}
           </div>
         </div>
       </section>
@@ -1753,35 +1786,42 @@ export default function App() {
 
           {/* Reviews Grid */}
           <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-            {approvedReviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/30 rounded-3xl p-7 shadow-lg flex flex-col justify-between space-y-4 transition hover:-translate-y-1"
-              >
-                <div className="space-y-3">
-                  {/* Star Rating */}
-                  <div className="flex items-center gap-1 text-amber-400">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star
-                        key={i}
-                        className={`w-4 h-4 ${
-                          i < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-sm text-[#cbd5e1] leading-relaxed italic">"{rev.text}"</p>
-                </div>
-
-                <div className="pt-4 border-t border-white/10 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-bold text-white">{rev.name}</h4>
-                    <p className="text-xs text-[#94a3b8]">{rev.role}</p>
-                  </div>
-                  <span className="text-[11px] text-[#f472b6] font-medium">{rev.date}</span>
-                </div>
+            {approvedReviews.length === 0 ? (
+              <div className="col-span-full text-center py-12 px-6 bg-[#262135]/40 rounded-3xl border border-white/10 max-w-md mx-auto">
+                <Star className="w-12 h-12 text-purple-300/40 mx-auto mb-3" />
+                <p className="text-slate-400 text-sm">No reviews published yet. Be the first to submit a review!</p>
               </div>
-            ))}
+            ) : (
+              approvedReviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/30 rounded-3xl p-7 shadow-lg flex flex-col justify-between space-y-4 transition hover:-translate-y-1"
+                >
+                  <div className="space-y-3">
+                    {/* Star Rating */}
+                    <div className="flex items-center gap-1 text-amber-400">
+                      {Array.from({ length: 5 }).map((_, i) => (
+                        <Star
+                          key={i}
+                          className={`w-4 h-4 ${
+                            i < rev.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-600'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="text-sm text-[#cbd5e1] leading-relaxed italic">"{rev.text}"</p>
+                  </div>
+
+                  <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-white">{rev.name}</h4>
+                      <p className="text-xs text-[#94a3b8]">{rev.role}</p>
+                    </div>
+                    <span className="text-[11px] text-[#f472b6] font-medium">{rev.date}</span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -1912,53 +1952,69 @@ export default function App() {
           </div>
 
           <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-8">
-            {store.artifacts.map((artifact) => (
-              <div
-                key={artifact.id}
-                className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl overflow-hidden shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
-              >
-                <div>
-                  {/* Preview Image with zoom */}
-                  <div
-                    className="relative h-48 w-full bg-[#1a1625] cursor-zoom-in"
-                    onClick={() =>
-                      setZoomImageModal({
-                        src: artifact.previewImage,
-                        caption: artifact.title
-                      })
-                    }
-                  >
-                    <img
-                      src={artifact.previewImage}
-                      alt={artifact.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#262135] via-transparent to-transparent" />
-                    <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#120f1a]/80 backdrop-blur-md text-[11px] font-bold text-[#f472b6] border border-white/15">
-                      {artifact.category}
-                    </span>
-                  </div>
-
-                  <div className="p-6 space-y-3">
-                    <h3 className="text-lg font-bold text-white">{artifact.title}</h3>
-                    <p className="text-xs sm:text-sm text-[#cbd5e1] leading-relaxed">
-                      {artifact.description}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-6 pt-0">
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadArtifact(artifact)}
-                    className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6]/20 to-[#c084fc]/20 hover:from-[#f472b6] hover:to-[#c084fc] border border-[#f472b6]/40 text-xs sm:text-sm font-bold text-white hover:text-[#120f1a] flex items-center justify-center gap-2 transition shadow-md"
-                  >
-                    <Download className="w-4 h-4 text-[#f472b6] group-hover:text-[#120f1a]" />
-                    <span>Download Lesson Plan (PDF)</span>
-                  </button>
-                </div>
+            {store.artifacts.length === 0 ? (
+              <div className="col-span-full text-center py-12 px-6 bg-[#262135]/40 rounded-3xl border border-white/10 max-w-md mx-auto">
+                <FileText className="w-12 h-12 text-purple-300/40 mx-auto mb-3" />
+                <p className="text-slate-400 text-sm">No educational artifacts published yet.</p>
               </div>
-            ))}
+            ) : (
+              store.artifacts.map((artifact) => (
+                <div
+                  key={artifact.id}
+                  className="bg-[#262135] border border-white/10 hover:border-[#f472b6]/40 rounded-3xl overflow-hidden shadow-xl flex flex-col justify-between transition hover:-translate-y-1"
+                >
+                  <div>
+                    {/* Preview Image with zoom */}
+                    <div
+                      className="relative h-48 w-full bg-[#1a1625] cursor-zoom-in"
+                      onClick={() => {
+                        if (artifact.previewImage) {
+                          setZoomImageModal({
+                            src: artifact.previewImage,
+                            caption: artifact.title
+                          });
+                        }
+                      }}
+                    >
+                      {artifact.previewImage ? (
+                        <img
+                          src={artifact.previewImage}
+                          alt={artifact.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#1a1625] to-[#262135] text-purple-300/40 p-4 text-center">
+                          <FileText className="w-10 h-10 mb-1 text-[#f472b6]/40" />
+                          <span className="text-xs font-semibold text-slate-400">PDF Document</span>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#262135] via-transparent to-transparent" />
+                      <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#120f1a]/80 backdrop-blur-md text-[11px] font-bold text-[#f472b6] border border-white/15">
+                        {artifact.category}
+                      </span>
+                    </div>
+
+                    <div className="p-6 space-y-3">
+                      <h3 className="text-lg font-bold text-white">{artifact.title}</h3>
+                      <p className="text-xs sm:text-sm text-[#cbd5e1] leading-relaxed">
+                        {artifact.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-6 pt-0">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadArtifact(artifact)}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6]/20 to-[#c084fc]/20 hover:from-[#f472b6] hover:to-[#c084fc] border border-[#f472b6]/40 text-xs sm:text-sm font-bold text-white hover:text-[#120f1a] flex items-center justify-center gap-2 transition shadow-md"
+                    >
+                      <Download className="w-4 h-4 text-[#f472b6] group-hover:text-[#120f1a]" />
+                      <span>Download Lesson Plan (PDF)</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -2743,14 +2799,21 @@ export default function App() {
 
                   <div className="flex flex-col sm:flex-row items-center gap-8">
                     <div className="w-40 h-40 rounded-full overflow-hidden bg-black/40 border-2 border-[#f472b6]/40 relative shrink-0">
-                      <img
-                        src={store.profile.portraitUrl}
-                        alt="Preview"
-                        style={{
-                          transform: `scale(${store.profile.portraitZoom / 100}) translateY(${store.profile.portraitOffsetY}px)`
-                        }}
-                        className="w-full h-full object-cover"
-                      />
+                      {store.profile.portraitUrl ? (
+                        <img
+                          src={store.profile.portraitUrl}
+                          alt="Preview"
+                          style={{
+                            transform: `scale(${store.profile.portraitZoom / 100}) translateY(${store.profile.portraitOffsetY}px)`
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-purple-300/40">
+                          <User className="w-12 h-12 mb-1" />
+                          <span className="text-[10px] uppercase font-bold tracking-wider">No Photo</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex-1 space-y-4 w-full">
@@ -2758,25 +2821,46 @@ export default function App() {
                         <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
                           Upload New Portrait Image from Device
                         </label>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            try {
-                              const uploadedUrl = await uploadImage(file, 'profile');
-                              updateStore((prev) => ({
-                                ...prev,
-                                profile: { ...prev.profile, portraitUrl: uploadedUrl }
-                              }));
-                              triggerToast('Portrait photo updated and synced');
-                            } catch (err: any) {
-                              triggerToast(err.message || 'Failed to upload image', 'error');
-                            }
-                          }}
-                          className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6] hover:file:bg-[#f472b6]/30 cursor-pointer"
-                        />
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                const uploadedUrl = await uploadImage(file, 'profile');
+                                await updateStore((prev) => ({
+                                  ...prev,
+                                  profile: { ...prev.profile, portraitUrl: uploadedUrl }
+                                }));
+                                triggerToast('Portrait photo updated and synced ✓');
+                              } catch (err: any) {
+                                triggerToast(err.message || 'Failed to upload image', 'error');
+                              }
+                            }}
+                            className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6] hover:file:bg-[#f472b6]/30 cursor-pointer"
+                          />
+                          {store.profile.portraitUrl && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await updateStore((prev) => ({
+                                    ...prev,
+                                    profile: { ...prev.profile, portraitUrl: '' }
+                                  }));
+                                  triggerToast('Portrait image removed permanently ✓');
+                                } catch (err: any) {
+                                  triggerToast(err.message || 'Failed to remove image', 'error');
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold flex items-center gap-1.5 transition"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Remove Image
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3453,12 +3537,16 @@ export default function App() {
                         <span className="text-xs font-bold text-[#f472b6]">Entry #{eIdx + 1}</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            updateStore((prev) => ({
-                              ...prev,
-                              experiences: prev.experiences.filter((x) => x.id !== exp.id)
-                            }));
-                            triggerToast('Experience entry deleted');
+                          onClick={async () => {
+                            try {
+                              await updateStore((prev) => ({
+                                ...prev,
+                                experiences: prev.experiences.filter((x) => x.id !== exp.id)
+                              }));
+                              triggerToast('Experience entry deleted permanently ✓');
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Failed to delete experience', 'error');
+                            }
                           }}
                           className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold flex items-center gap-1"
                         >
@@ -3738,12 +3826,16 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            updateStore((prev) => ({
-                              ...prev,
-                              works: prev.works.filter((w) => w.id !== work.id)
-                            }));
-                            triggerToast('Class deleted');
+                          onClick={async () => {
+                            try {
+                              await updateStore((prev) => ({
+                                ...prev,
+                                works: prev.works.filter((w) => w.id !== work.id)
+                              }));
+                              triggerToast('Class deleted permanently ✓');
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Failed to delete class', 'error');
+                            }
                           }}
                           className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold flex items-center gap-1"
                         >
@@ -4267,12 +4359,16 @@ export default function App() {
                         <span className="text-xs font-bold text-[#f472b6]">Artifact #{aIdx + 1}</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            updateStore((prev) => ({
-                              ...prev,
-                              artifacts: prev.artifacts.filter((a) => a.id !== art.id)
-                            }));
-                            triggerToast('Artifact deleted');
+                          onClick={async () => {
+                            try {
+                              await updateStore((prev) => ({
+                                ...prev,
+                                artifacts: prev.artifacts.filter((a) => a.id !== art.id)
+                              }));
+                              triggerToast('Artifact deleted permanently ✓');
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Failed to delete artifact', 'error');
+                            }
                           }}
                           className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs font-semibold flex items-center gap-1"
                         >
@@ -4502,12 +4598,16 @@ export default function App() {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            updateStore((prev) => ({
-                              ...prev,
-                              reviews: prev.reviews.filter((r) => r.id !== rev.id)
-                            }));
-                            triggerToast('Review deleted');
+                          onClick={async () => {
+                            try {
+                              await updateStore((prev) => ({
+                                ...prev,
+                                reviews: prev.reviews.filter((r) => r.id !== rev.id)
+                              }));
+                              triggerToast('Review deleted permanently ✓');
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Failed to delete review', 'error');
+                            }
                           }}
                           className="p-1.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 text-xs"
                         >
@@ -4594,12 +4694,16 @@ export default function App() {
 
                             <button
                               type="button"
-                              onClick={() => {
-                                updateStore((prev) => ({
-                                  ...prev,
-                                  messages: prev.messages.filter((m) => m.id !== msg.id)
-                                }));
-                                triggerToast('Inquiry message deleted');
+                              onClick={async () => {
+                                try {
+                                  await updateStore((prev) => ({
+                                    ...prev,
+                                    messages: prev.messages.filter((m) => m.id !== msg.id)
+                                  }));
+                                  triggerToast('Inquiry message deleted permanently ✓');
+                                } catch (err: any) {
+                                  triggerToast(err.message || 'Failed to delete message', 'error');
+                                }
                               }}
                               className="p-1.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
                             >

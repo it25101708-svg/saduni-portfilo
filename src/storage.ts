@@ -1,7 +1,7 @@
 /**
  * Unified, resilient cloud-first persistence layer for Saduni Ranasinghe Educator Portfolio.
- * Connects to Supabase Cloud Database (Postgres + Auth + Storage) as single source of truth.
- * Provides offline localStorage caching, optimistic updates, auth management, and seamless fallback.
+ * Single source of truth: Supabase Cloud Database (PostgreSQL + Auth + Storage).
+ * Real-time updates for all visitors, optimistic updates with rollback, zero fallbacks to default data.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -12,6 +12,7 @@ import {
   supabase,
   isSupabaseConfigured,
   fetchPortfolioFromSupabase,
+  syncStoreToSupabase,
   syncEntireStoreToSupabase,
   uploadImageToStorage,
   uploadPdfToStorage,
@@ -28,8 +29,9 @@ export const LEGACY_STORAGE_KEYS = [
 ];
 
 /**
- * Safely merges stored data with DEFAULT_DATA, respecting empty arrays
- * created by user deletions while ensuring complete structure.
+ * Safely sanitizes parsed store data.
+ * IMPORTANT: Respects empty arrays and empty strings from deletions.
+ * NEVER replaces an empty list or empty portrait with default data.
  */
 export function sanitizeAndMerge(parsed: any): PortfolioStore {
   if (!parsed || typeof parsed !== 'object') {
@@ -39,64 +41,62 @@ export function sanitizeAndMerge(parsed: any): PortfolioStore {
   return {
     adminPin: typeof parsed.adminPin === 'string' && parsed.adminPin.trim() ? parsed.adminPin : DEFAULT_DATA.adminPin,
     profile: {
-      name: parsed.profile?.name ?? DEFAULT_DATA.profile.name,
-      tagline: parsed.profile?.tagline ?? DEFAULT_DATA.profile.tagline,
-      roles: Array.isArray(parsed.profile?.roles) && parsed.profile.roles.length > 0
-        ? parsed.profile.roles
-        : DEFAULT_DATA.profile.roles,
-      heroBio: parsed.profile?.heroBio ?? DEFAULT_DATA.profile.heroBio,
-      aboutBio: parsed.profile?.aboutBio ?? DEFAULT_DATA.profile.aboutBio,
-      location: parsed.profile?.location ?? DEFAULT_DATA.profile.location,
-      phoneDisplay: parsed.profile?.phoneDisplay ?? DEFAULT_DATA.profile.phoneDisplay,
-      whatsappNumber: parsed.profile?.whatsappNumber ?? DEFAULT_DATA.profile.whatsappNumber,
-      email: parsed.profile?.email ?? DEFAULT_DATA.profile.email,
-      portraitUrl: parsed.profile?.portraitUrl ?? DEFAULT_DATA.profile.portraitUrl,
-      portraitShape: parsed.profile?.portraitShape ?? DEFAULT_DATA.profile.portraitShape,
-      portraitZoom: typeof parsed.profile?.portraitZoom === 'number' ? parsed.profile.portraitZoom : DEFAULT_DATA.profile.portraitZoom,
-      portraitOffsetY: typeof parsed.profile?.portraitOffsetY === 'number' ? parsed.profile.portraitOffsetY : DEFAULT_DATA.profile.portraitOffsetY,
-      stats: Array.isArray(parsed.profile?.stats) ? parsed.profile.stats : DEFAULT_DATA.profile.stats,
+      name: parsed.profile?.name ?? '',
+      tagline: parsed.profile?.tagline ?? '',
+      roles: Array.isArray(parsed.profile?.roles) ? parsed.profile.roles : [],
+      heroBio: parsed.profile?.heroBio ?? '',
+      aboutBio: parsed.profile?.aboutBio ?? '',
+      location: parsed.profile?.location ?? '',
+      phoneDisplay: parsed.profile?.phoneDisplay ?? '',
+      whatsappNumber: parsed.profile?.whatsappNumber ?? '',
+      email: parsed.profile?.email ?? '',
+      portraitUrl: typeof parsed.profile?.portraitUrl === 'string' ? parsed.profile.portraitUrl : '',
+      portraitShape: parsed.profile?.portraitShape === 'arch' ? 'arch' : 'circle',
+      portraitZoom: typeof parsed.profile?.portraitZoom === 'number' ? parsed.profile.portraitZoom : 100,
+      portraitOffsetY: typeof parsed.profile?.portraitOffsetY === 'number' ? parsed.profile.portraitOffsetY : 0,
+      stats: Array.isArray(parsed.profile?.stats) ? parsed.profile.stats : [],
       socials: {
-        facebook: parsed.profile?.socials?.facebook ?? DEFAULT_DATA.profile.socials.facebook,
-        whatsapp: parsed.profile?.socials?.whatsapp ?? DEFAULT_DATA.profile.socials.whatsapp,
-        youtube: parsed.profile?.socials?.youtube ?? DEFAULT_DATA.profile.socials.youtube,
-        linkedin: parsed.profile?.socials?.linkedin ?? DEFAULT_DATA.profile.socials.linkedin,
-        instagram: parsed.profile?.socials?.instagram ?? DEFAULT_DATA.profile.socials.instagram
+        facebook: parsed.profile?.socials?.facebook ?? '',
+        whatsapp: parsed.profile?.socials?.whatsapp ?? '',
+        youtube: parsed.profile?.socials?.youtube ?? '',
+        linkedin: parsed.profile?.socials?.linkedin ?? '',
+        instagram: parsed.profile?.socials?.instagram ?? ''
       },
       cvPdfUrl: parsed.profile?.cvPdfUrl ?? ''
     },
     philosophy: {
-      title: parsed.philosophy?.title ?? DEFAULT_DATA.philosophy.title,
-      subtitle: parsed.philosophy?.subtitle ?? DEFAULT_DATA.philosophy.subtitle,
-      quote: parsed.philosophy?.quote ?? DEFAULT_DATA.philosophy.quote,
-      quoteAuthor: parsed.philosophy?.quoteAuthor ?? DEFAULT_DATA.philosophy.quoteAuthor,
-      approach: parsed.philosophy?.approach ?? DEFAULT_DATA.philosophy.approach,
-      pillars: Array.isArray(parsed.philosophy?.pillars) ? parsed.philosophy.pillars : DEFAULT_DATA.philosophy.pillars,
-      photos: Array.isArray(parsed.philosophy?.photos) ? parsed.philosophy.photos : DEFAULT_DATA.philosophy.photos
+      title: parsed.philosophy?.title ?? '',
+      subtitle: parsed.philosophy?.subtitle ?? '',
+      quote: parsed.philosophy?.quote ?? '',
+      quoteAuthor: parsed.philosophy?.quoteAuthor ?? '',
+      approach: parsed.philosophy?.approach ?? '',
+      pillars: Array.isArray(parsed.philosophy?.pillars) ? parsed.philosophy.pillars : [],
+      photos: Array.isArray(parsed.philosophy?.photos) ? parsed.philosophy.photos : []
     },
-    experiences: Array.isArray(parsed.experiences) ? parsed.experiences : DEFAULT_DATA.experiences,
+    experiences: Array.isArray(parsed.experiences) ? parsed.experiences : [],
     categories: Array.isArray(parsed.categories) ? parsed.categories : DEFAULT_DATA.categories,
-    works: Array.isArray(parsed.works) ? parsed.works : DEFAULT_DATA.works,
+    works: Array.isArray(parsed.works) ? parsed.works : [],
     research: {
-      title: parsed.research?.title ?? DEFAULT_DATA.research.title,
-      authors: parsed.research?.authors ?? DEFAULT_DATA.research.authors,
-      institution: parsed.research?.institution ?? DEFAULT_DATA.research.institution,
-      category: parsed.research?.category ?? DEFAULT_DATA.research.category,
-      year: parsed.research?.year ?? DEFAULT_DATA.research.year,
-      fileSize: parsed.research?.fileSize ?? DEFAULT_DATA.research.fileSize,
-      abstract: parsed.research?.abstract ?? DEFAULT_DATA.research.abstract,
-      methodology: parsed.research?.methodology ?? DEFAULT_DATA.research.methodology,
-      findings: Array.isArray(parsed.research?.findings) ? parsed.research.findings : DEFAULT_DATA.research.findings,
+      title: parsed.research?.title ?? '',
+      authors: parsed.research?.authors ?? '',
+      institution: parsed.research?.institution ?? '',
+      category: parsed.research?.category ?? '',
+      year: parsed.research?.year ?? '',
+      fileSize: parsed.research?.fileSize ?? '',
+      abstract: parsed.research?.abstract ?? '',
+      methodology: parsed.research?.methodology ?? '',
+      findings: Array.isArray(parsed.research?.findings) ? parsed.research.findings : [],
       pdfUrl: parsed.research?.pdfUrl ?? ''
     },
     swot: {
-      strengths: Array.isArray(parsed.swot?.strengths) ? parsed.swot.strengths : DEFAULT_DATA.swot.strengths,
-      weaknesses: Array.isArray(parsed.swot?.weaknesses) ? parsed.swot.weaknesses : DEFAULT_DATA.swot.weaknesses,
-      opportunities: Array.isArray(parsed.swot?.opportunities) ? parsed.swot.opportunities : DEFAULT_DATA.swot.opportunities,
-      threats: Array.isArray(parsed.swot?.threats) ? parsed.swot.threats : DEFAULT_DATA.swot.threats
+      strengths: Array.isArray(parsed.swot?.strengths) ? parsed.swot.strengths : [],
+      weaknesses: Array.isArray(parsed.swot?.weaknesses) ? parsed.swot.weaknesses : [],
+      opportunities: Array.isArray(parsed.swot?.opportunities) ? parsed.swot.opportunities : [],
+      threats: Array.isArray(parsed.swot?.threats) ? parsed.swot.threats : []
     },
-    artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : DEFAULT_DATA.artifacts,
-    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : DEFAULT_DATA.reviews,
-    messages: Array.isArray(parsed.messages) ? parsed.messages : DEFAULT_DATA.messages
+    artifacts: Array.isArray(parsed.artifacts) ? parsed.artifacts : [],
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+    messages: Array.isArray(parsed.messages) ? parsed.messages : []
   };
 }
 
@@ -140,36 +140,13 @@ export function savePortfolioStore(data: PortfolioStore): { success: boolean; er
     localStorage.setItem(PRIMARY_STORAGE_KEY, serialized);
     return { success: true };
   } catch (err: any) {
-    const isQuota =
-      err?.name === 'QuotaExceededError' ||
-      err?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-      err?.code === 22 ||
-      err?.code === 1014;
-
-    const errorMsg = isQuota
-      ? 'Browser storage quota exceeded.'
-      : (err?.message || 'Failed to save offline cache.');
-
-    return { success: false, error: errorMsg };
+    console.warn('[Storage] Could not write to localStorage cache:', err);
+    return { success: false, error: err?.message };
   }
 }
 
 /**
- * Requests persistent storage from browser to prevent eviction.
- */
-export async function requestPersistentStorage(): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
-    try {
-      return await navigator.storage.persist();
-    } catch {
-      // ignore
-    }
-  }
-  return false;
-}
-
-/**
- * Detects if localStorage is working properly or blocked.
+ * Checks if browser storage is functional
  */
 export function checkStorageAvailable(): boolean {
   try {
@@ -183,27 +160,43 @@ export function checkStorageAvailable(): boolean {
 }
 
 /**
- * Master React Hook providing unified Cloud (Supabase) + Offline (localStorage) persistence,
- * Supabase Auth, and media upload management.
+ * Requests persistent storage from the browser
+ */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (navigator.storage && navigator.storage.persist) {
+    try {
+      return await navigator.storage.persist();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Hook to manage portfolio data with Supabase Cloud as single source of truth.
+ * Features:
+ * - Direct cloud database reads and writes.
+ * - Realtime subscriptions: updates are broadcast to ALL visitors without refresh.
+ * - Optimistic UI updates with rollback on failure.
+ * - Deleted items remain permanently deleted.
  */
 export function usePersistentPortfolio() {
   const [store, setStoreState] = useState<PortfolioStore>(() => loadPortfolioStore());
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [lastSaveError, setLastSaveError] = useState<string | null>(null);
-  const [editCount, setEditCount] = useState<number>(0);
-  const [isStorageBlocked, setIsStorageBlocked] = useState<boolean>(false);
-  const [isPersisted, setIsPersisted] = useState<boolean>(true);
-  const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
-  const [isDbConnected, setIsDbConnected] = useState<boolean>(false);
-
-  // Supabase Auth State
+  const [editCount, setEditCount] = useState(0);
+  const [isStorageBlocked, setIsStorageBlocked] = useState(false);
+  const [isPersisted, setIsPersisted] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isDbConnected, setIsDbConnected] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
 
   const storeRef = useRef<PortfolioStore>(store);
   storeRef.current = store;
 
-  // 1. Storage health & persistence check
+  // 1. Storage health check
   useEffect(() => {
     setIsStorageBlocked(!checkStorageAvailable());
     requestPersistentStorage().then(setIsPersisted);
@@ -215,7 +208,7 @@ export function usePersistentPortfolio() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
-  // 2. Fetch fresh data from Supabase Cloud on mount & listen to Auth
+  // 2. Fetch fresh data from Supabase Cloud
   const refreshFromCloud = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setIsLoading(false);
@@ -231,7 +224,7 @@ export function usePersistentPortfolio() {
       setIsDbConnected(true);
       setLastSaveError(null);
     } catch (err: any) {
-      console.warn('[Storage] Could not fetch from Supabase. Falling back to cached data:', err);
+      console.warn('[Storage] Could not fetch from Supabase. Using cached data:', err);
       setIsDbConnected(false);
       setLastSaveError(err.message || 'Database connection error');
     } finally {
@@ -240,18 +233,18 @@ export function usePersistentPortfolio() {
   }, []);
 
   useEffect(() => {
-    // Initial fetch
+    // Initial cloud fetch
     refreshFromCloud();
 
     if (!isSupabaseConfigured) return;
 
-    // Check initial session
+    // Check initial Auth session
     supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
       setSession(currentSession);
       setUser(currentSession?.user ?? null);
     });
 
-    // Subscribe to auth changes
+    // Subscribe to Auth state changes
     const {
       data: { subscription }
     } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
@@ -264,73 +257,101 @@ export function usePersistentPortfolio() {
       }
     });
 
+    // 3. Realtime subscription: push updates to ALL visitors live!
+    const realtimeChannel = supabase
+      .channel('schema-db-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public' },
+        () => {
+          // Re-fetch latest database state when any row changes
+          refreshFromCloud();
+        }
+      )
+      .subscribe();
+
     return () => {
       subscription.unsubscribe();
+      supabase.removeChannel(realtimeChannel);
     };
   }, [refreshFromCloud]);
 
   /**
-   * Centralized update function used by all tabs and handlers.
-   * Performs optimistic update in memory, saves offline cache,
-   * and persists changes to Supabase Cloud if authenticated.
+   * Centralized update function used by all admin tabs.
+   * Performs optimistic update in memory, persists to Supabase Cloud,
+   * and rolls back state on failure.
    */
   const updateStore = useCallback(
-    async (updater: (prev: PortfolioStore) => PortfolioStore) => {
+    async (updater: (prev: PortfolioStore) => PortfolioStore): Promise<void> => {
       setSaveStatus('saving');
       const prevStore = storeRef.current;
       const nextStore = updater(prevStore);
 
-      // Optimistic update
+      // Optimistic in-memory update for fast UI
       storeRef.current = nextStore;
       setStoreState(nextStore);
-      savePortfolioStore(nextStore); // Offline cache
       setEditCount((c) => c + 1);
 
-      // Cloud synchronization
-      if (isSupabaseConfigured && session) {
+      if (isSupabaseConfigured) {
         try {
-          await syncEntireStoreToSupabase(nextStore);
+          // Sync specific changed tables to Supabase Cloud
+          await syncStoreToSupabase(prevStore, nextStore);
+          // Only update offline cache on success
+          savePortfolioStore(nextStore);
           setSaveStatus('saved');
           setLastSaveError(null);
         } catch (err: any) {
-          console.error('[Storage] Supabase save failed:', err);
+          console.error('[Storage] Supabase save failed. Rolling back:', err);
+          // Rollback on failure!
+          storeRef.current = prevStore;
+          setStoreState(prevStore);
+          savePortfolioStore(prevStore);
           setSaveStatus('error');
-          setLastSaveError(err.message || 'Failed to sync changes to cloud database.');
+          const errMsg = err?.message || 'Failed to save changes to cloud database.';
+          setLastSaveError(errMsg);
+          throw new Error(errMsg);
         }
       } else {
-        // Local mode
+        savePortfolioStore(nextStore);
         setSaveStatus('saved');
       }
     },
-    [session]
+    []
   );
 
   /**
-   * Directly sets the entire store (used by backup import and factory reset).
+   * Directly sets the entire store (used by backup restore and factory reset).
    */
   const replaceStore = useCallback(
-    async (newStore: PortfolioStore) => {
+    async (newStore: PortfolioStore): Promise<void> => {
       setSaveStatus('saving');
+      const prevStore = storeRef.current;
       const sanitized = sanitizeAndMerge(newStore);
+
       storeRef.current = sanitized;
       setStoreState(sanitized);
-      savePortfolioStore(sanitized);
 
-      if (isSupabaseConfigured && session) {
+      if (isSupabaseConfigured) {
         try {
           await syncEntireStoreToSupabase(sanitized);
+          savePortfolioStore(sanitized);
           setSaveStatus('saved');
           setLastSaveError(null);
         } catch (err: any) {
-          console.error('[Storage] Supabase replace failed:', err);
+          console.error('[Storage] Supabase replace failed, rolling back:', err);
+          storeRef.current = prevStore;
+          setStoreState(prevStore);
           setSaveStatus('error');
-          setLastSaveError(err.message || 'Failed to sync replacement to cloud database.');
+          const errMsg = err?.message || 'Failed to sync replacement to cloud database.';
+          setLastSaveError(errMsg);
+          throw new Error(errMsg);
         }
       } else {
+        savePortfolioStore(sanitized);
         setSaveStatus('saved');
       }
     },
-    [session]
+    []
   );
 
   /**
@@ -399,12 +420,13 @@ export function usePersistentPortfolio() {
   }, []);
 
   /**
-   * One-time "Import from this browser" Migration Helper:
-   * Extracts legacy localStorage base64 images and IndexedDB PDFs,
-   * uploads them to Supabase Storage, and pushes clean cloud URLs into the database.
+   * One-time "Import from this browser" Migration Helper
    */
   const importFromBrowserToCloud = useCallback(async (): Promise<{ success: boolean; message: string }> => {
-    if (!isSupabaseConfigured || !session) {
+    const {
+      data: { session: activeSession }
+    } = await supabase.auth.getSession();
+    if (!isSupabaseConfigured || !activeSession) {
       throw new Error('You must be logged in to Supabase as an Admin to import data to the cloud.');
     }
 
@@ -497,7 +519,7 @@ export function usePersistentPortfolio() {
       setLastSaveError(err.message || 'Migration failed');
       throw err;
     }
-  }, [session]);
+  }, []);
 
   return {
     store,
