@@ -192,3 +192,60 @@ export async function openPdfByKeyInNewTab(
     window.open(dataUrl, '_blank');
   }
 }
+
+/**
+ * Retrieves all stored PDFs as a dictionary for backup export.
+ */
+export async function getAllPdfsFromDB(): Promise<Record<string, { dataUrl: string; name: string }>> {
+  try {
+    const db = await openPdfDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        const result: Record<string, { dataUrl: string; name: string }> = {};
+        for (const item of req.result || []) {
+          if (item && item.key && item.dataUrl) {
+            result[item.key] = { dataUrl: item.dataUrl, name: item.name || item.key };
+          }
+        }
+        resolve(result);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } catch (err) {
+    console.error('[pdfStore] Failed to get all PDFs from IndexedDB:', err);
+    return {};
+  }
+}
+
+/**
+ * Restores a dictionary of PDFs into IndexedDB during backup import.
+ */
+export async function restoreAllPdfsToDB(
+  pdfs: Record<string, { dataUrl: string; name: string }>
+): Promise<void> {
+  if (!pdfs || typeof pdfs !== 'object') return;
+  try {
+    const db = await openPdfDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      for (const [key, val] of Object.entries(pdfs)) {
+        if (val && val.dataUrl) {
+          store.put({
+            key,
+            dataUrl: val.dataUrl,
+            name: val.name || key,
+            updatedAt: Date.now()
+          });
+        }
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.error('[pdfStore] Failed to restore PDFs to IndexedDB:', err);
+  }
+}

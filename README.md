@@ -107,10 +107,20 @@ The site will immediately launch at **[http://localhost:5173](http://localhost:5
 
 ---
 
-## 📦 Device-Native IndexedDB PDF Storage
+## 📦 Device-Native IndexedDB PDF Storage & Resilient Persistence
 - Uses `portfolio_pdf_store` in IndexedDB.
 - Keys:
   - `pdf_cv` for the Educator's official CV.
   - `pdf_research` for the Research Proposal.
   - `pdf_artifact_[id]` for each Pedagogical Artifact lesson plan.
 - Includes a client-side standard PDF 1.4 generator fallback so downloads and "Read Online" work immediately out of the box even before custom files are uploaded.
+
+### 🛡️ Persistence Engine (`src/storage.ts`)
+- **Centralized Synchronous & Debounced Storage**: Any modification across all 10 Admin tabs triggers immediate, safe persistence with no lost edits on page reload or tab switch.
+- **Auto-Flush Lifecycle Hooks**: Registered `beforeunload` and `visibilitychange` listeners guarantee that pending edits are flushed synchronously to disk.
+- **Non-Destructive Initialization & Migration**: Versioned key `saduni_portfolio_data_v1` with automatic migration from legacy keys (`saduni_ranasinghe_portfolio_v2`, `saduni_ranasinghe_portfolio_v1`). Initial load strictly preserves existing saved user data and never overwrites it with demo data.
+- **Quota & Error Handling**: Comprehensive try/catch handling for `QuotaExceededError` with toast warnings and canvas image compression to ensure localStorage limits are never exceeded.
+- **Storage Durability**: Automatically requests persistent storage via `navigator.storage.persist()`.
+- **Live Save Feedback**: Visual "Saved ✓", "Saving...", or error toasts in the Admin header.
+- **Complete Backups**: The Export/Import JSON backup in Settings includes both all text/structured data AND all uploaded PDFs stored in IndexedDB.
+- **Proactive Backup Reminders**: Automatic modal prompt every 10 edits reminding the educator to download a local backup file.

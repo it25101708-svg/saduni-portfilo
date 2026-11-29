@@ -46,13 +46,31 @@ import {
   MoveDown,
   Quote
 } from 'lucide-react';
+import type {
+  PortfolioStore,
+  ProfileData,
+  PillarItem,
+  PhilosophyData,
+  ExperienceItem,
+  WorkItem,
+  ResearchProposalData,
+  SwotData,
+  ArtifactItem,
+  ReviewItem,
+  ContactMessage,
+  StatItem
+} from './types';
+import { DEFAULT_DATA } from './defaultData';
+import { usePersistentPortfolio } from './storage';
 import {
   storePdfToDB,
   getPdfFromDB,
   deletePdfFromDB,
   hasPdfInDB,
   downloadPdfByKey,
-  openPdfByKeyInNewTab
+  openPdfByKeyInNewTab,
+  getAllPdfsFromDB,
+  restoreAllPdfsToDB
 } from './pdfStore';
 
 // ==========================================
@@ -118,444 +136,6 @@ const Instagram = ({ className = 'w-5 h-5' }: { className?: string }) => (
     <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
   </svg>
 );
-
-// ==========================================
-// TYPES & DATA STRUCTURES
-// ==========================================
-export interface StatItem {
-  id: string;
-  value: string;
-  label: string;
-}
-
-export interface SocialLinks {
-  facebook: string;
-  whatsapp: string;
-  youtube: string;
-  linkedin: string;
-  instagram: string;
-}
-
-export interface ProfileData {
-  name: string;
-  tagline: string;
-  roles: string[];
-  heroBio: string;
-  aboutBio: string;
-  location: string;
-  phoneDisplay: string;
-  whatsappNumber: string;
-  email: string;
-  portraitUrl: string;
-  portraitShape: 'circle' | 'arch';
-  portraitZoom: number;
-  portraitOffsetY: number;
-  stats: StatItem[];
-  socials: SocialLinks;
-}
-
-export interface PillarItem {
-  id: string;
-  title: string;
-  description: string;
-  iconName: 'BookOpen' | 'Target' | 'Sparkles' | 'GraduationCap' | 'Award' | 'Compass';
-}
-
-export interface PhilosophyData {
-  title: string;
-  subtitle: string;
-  quote: string;
-  quoteAuthor: string;
-  approach: string;
-  pillars: PillarItem[];
-  photos: string[];
-}
-
-export interface ExperienceItem {
-  id: string;
-  role: string;
-  institution: string;
-  period: string;
-  location: string;
-  bullets: string[];
-  images: string[];
-}
-
-export interface WorkItem {
-  id: string;
-  title: string;
-  category: string;
-  schedule: string;
-  description: string;
-  images: string[];
-}
-
-export interface ResearchProposalData {
-  title: string;
-  authors: string;
-  institution: string;
-  category: string;
-  year: string;
-  fileSize: string;
-  abstract: string;
-  methodology: string;
-  findings: string[];
-}
-
-export interface SwotData {
-  strengths: string[];
-  weaknesses: string[];
-  opportunities: string[];
-  threats: string[];
-}
-
-export interface ArtifactItem {
-  id: string;
-  title: string;
-  category: string;
-  description: string;
-  previewImage: string;
-  pdfKey: string;
-  fileName: string;
-  fileSize: string;
-}
-
-export interface ReviewItem {
-  id: string;
-  name: string;
-  role: string;
-  rating: number;
-  text: string;
-  approved: boolean;
-  date: string;
-}
-
-export interface ContactMessage {
-  id: string;
-  name: string;
-  phone: string;
-  subject: string;
-  message: string;
-  date: string;
-  read: boolean;
-}
-
-export interface PortfolioStore {
-  adminPin: string;
-  profile: ProfileData;
-  philosophy: PhilosophyData;
-  experiences: ExperienceItem[];
-  categories: string[];
-  works: WorkItem[];
-  research: ResearchProposalData;
-  swot: SwotData;
-  artifacts: ArtifactItem[];
-  reviews: ReviewItem[];
-  messages: ContactMessage[];
-}
-
-// ==========================================
-// DEFAULT DEMO DATA
-// ==========================================
-const STORAGE_KEY = 'saduni_ranasinghe_portfolio_v2';
-
-const DEFAULT_DATA: PortfolioStore = {
-  adminPin: '1234',
-  profile: {
-    name: 'Saduni Ranasinghe',
-    tagline: 'Senior Educator, Academic Mentor & Curriculum Specialist',
-    roles: [
-      'Dedicated Educator',
-      'Academic Mentor',
-      'Curriculum Specialist',
-      'Student Success Coach'
-    ],
-    heroBio:
-      'Empowering students with structured learning methodologies, conceptual clarity, and exam-focused mentorship designed to unlock their highest academic potential.',
-    aboutBio:
-      'With over a decade of transformative educational leadership, I specialize in bridging complex theoretical concepts with intuitive, real-world analytical frameworks. Having mentored thousands of students across secondary and tertiary levels, my pedagogy focuses on active inquiry, continuous diagnostic paper clinics, and individualized student confidence building. Every curriculum is custom-engineered to ensure academic excellence, critical cognitive growth, and top-tier examination results.',
-    location: 'Colombo, Sri Lanka • Islandwide & Online',
-    phoneDisplay: '077 123 4567',
-    whatsappNumber: '+94771234567',
-    email: 'saduni.ranasinghe@example.com',
-    portraitUrl:
-      'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=900&q=80',
-    portraitShape: 'circle',
-    portraitZoom: 100,
-    portraitOffsetY: 0,
-    stats: [
-      { id: '1', value: '6,500+', label: 'Students Guided' },
-      { id: '2', value: '99.2%', label: 'Pass Rate' },
-      { id: '3', value: '10+ Yrs', label: 'Teaching Experience' },
-      { id: '4', value: '150+', label: 'Seminars Hosted' }
-    ],
-    socials: {
-      facebook: 'https://facebook.com/',
-      whatsapp: 'https://wa.me/94771234567',
-      youtube: 'https://youtube.com/',
-      linkedin: 'https://linkedin.com/',
-      instagram: 'https://instagram.com/'
-    }
-  },
-  philosophy: {
-    title: 'Pedagogical Philosophy & Core Teaching Doctrine',
-    subtitle: 'Cultivating Critical Thinking, Deep Conceptual Mastery, and Academic Resilience',
-    quote:
-      'True education is not the mechanical memorization of facts, but the ignition of intellectual curiosity and the discipline to think independently.',
-    quoteAuthor: 'Saduni Ranasinghe',
-    approach:
-      'My pedagogical framework integrates cognitive scaffolding with active student dialogue. Rather than passive lecture delivery, every module is structured around deductive problem-solving, structured unit-by-unit revisions, and personalized paper clinics. Students develop not just examination mastery, but the lifelong analytical confidence required for university and professional success.',
-    pillars: [
-      {
-        id: 'p1',
-        title: 'Conceptual Clarity & Active Inquiry',
-        description:
-          'Deconstructing abstract theoretical concepts into visual, logical schemas that encourage interactive questioning and deep retention.',
-        iconName: 'BookOpen'
-      },
-      {
-        id: 'p2',
-        title: 'Personalized Diagnostic Paper Clinics',
-        description:
-          'Continuous unit assessments with line-by-line marking feedback against official marking rubrics to eliminate repetitive errors.',
-        iconName: 'Target'
-      },
-      {
-        id: 'p3',
-        title: 'Holistic Academic Discipline & Mentorship',
-        description:
-          'Nurturing student mindset, time-management protocols, stress resilience, and self-directed academic drive.',
-        iconName: 'Sparkles'
-      }
-    ],
-    photos: [
-      'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1200&q=80',
-      'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&q=80'
-    ]
-  },
-  experiences: [
-    {
-      id: 'exp1',
-      role: 'Senior Academic Lecturer & Curriculum Specialist',
-      institution: 'Apex Institute of Advanced Education',
-      period: '2020 – Present',
-      location: 'Colombo, Sri Lanka',
-      bullets: [
-        'Spearheaded advanced theory programs for 2,000+ enrolled students annually with islandwide top rankings.',
-        'Developed standardized modular lecture tutorials, past paper analytical matrices, and multimedia teaching aids.',
-        'Led monthly regional teacher training symposiums on innovative pedagogical delivery and student engagement.'
-      ],
-      images: [
-        'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80',
-        'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80'
-      ]
-    },
-    {
-      id: 'exp2',
-      role: 'Visiting Faculty & Paper Clinic Director',
-      institution: 'Metropolitan Higher Education Center',
-      period: '2016 – 2020',
-      location: 'Kandy & Online',
-      bullets: [
-        'Directed intensive examination booster seminars and targeted essay clinics across Western and Central provinces.',
-        'Pioneered interactive digital whiteboard lecture recordings and hybrid blended learning pipelines during islandwide transition.',
-        'Coached student delegates for national academic competitions with outstanding merit achievements.'
-      ],
-      images: [
-        'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=800&q=80'
-      ]
-    },
-    {
-      id: 'exp3',
-      role: 'Lead Academic Mentor & Curriculum Developer',
-      institution: 'National Youth Academic Foundation',
-      period: '2014 – 2016',
-      location: 'Colombo, Sri Lanka',
-      bullets: [
-        'Designed comprehensive foundation coursework tailored for underprivileged high-achieving scholarship recipients.',
-        'Facilitated career counseling, academic roadmap planning, and university transition advisory sessions.'
-      ],
-      images: [
-        'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80'
-      ]
-    }
-  ],
-  categories: ['All', 'Theory Batches', 'Paper Revision', 'Seminars', 'Mentorship'],
-  works: [
-    {
-      id: 'w1',
-      title: '2026 / 2027 Comprehensive Theory Masterclass',
-      category: 'Theory Batches',
-      schedule: 'Saturdays & Sundays • 8:30 AM – 12:30 PM (Physical & Live Online Zoom)',
-      description:
-        'Exhaustive syllabus coverage featuring illustrated color study packs, unit-by-unit past paper discussions, and monthly diagnostic mock exams with individual grading clinics.',
-      images: [
-        'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80',
-        'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1000&q=80',
-        'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1000&q=80'
-      ]
-    },
-    {
-      id: 'w2',
-      title: 'Target Paper Clinic & Fast-Track Revision Series',
-      category: 'Paper Revision',
-      schedule: 'Wednesdays & Fridays • 4:00 PM – 7:00 PM',
-      description:
-        'Time-pressured simulation tests, marking scheme deconstructions, model structured essay blueprints, and personalized weakness correction sheets.',
-      images: [
-        'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1000&q=80',
-        'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=80'
-      ]
-    },
-    {
-      id: 'w3',
-      title: 'National Exam Strategy & Motivational Seminars',
-      category: 'Seminars',
-      schedule: 'Monthly Islandwide Weekend Sessions • Colombo, Kandy, Galle & Zoom',
-      description:
-        'High-impact auditorium sessions addressing examination psychology, memory consolidation techniques, time distribution strategies, and high-probability question forecasts.',
-      images: [
-        'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=1000&q=80',
-        'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1000&q=80'
-      ]
-    },
-    {
-      id: 'w4',
-      title: '1-on-1 Academic Mentorship & Resource Portal',
-      category: 'Mentorship',
-      schedule: 'Flexible Individual Appointments • Dedicated LMS Portal',
-      description:
-        'Customized developmental coaching, recorded lesson vault access, question bank clearance, and parent-student academic milestone reviews.',
-      images: [
-        'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1000&q=80',
-        'https://images.unsplash.com/photo-1488190211105-8b0e65b80b4e?auto=format&fit=crop&w=1000&q=80'
-      ]
-    }
-  ],
-  research: {
-    title:
-      'Cognitive Scaffolding & Diagnostic Paper Clinics: Enhancing Abstract Conceptual Retention in Pre-University Learners',
-    authors: 'Saduni Ranasinghe (Lead Author & Principal Investigator)',
-    institution: 'Department of Education & Curriculum Studies',
-    category: 'Applied Pedagogical Research & Curriculum Design',
-    year: '2025 – 2026',
-    fileSize: 'PDF • 2.8 MB',
-    abstract:
-      'This empirical investigation assesses the efficacy of iterative diagnostic paper clinics coupled with visual cognitive scaffolding frameworks in secondary and pre-university learning cohorts. Analyzing longitudinal performance data across 1,200 participating students, the study demonstrates statistically significant gains in higher-order analytical problem solving compared to conventional rote instruction models.',
-    methodology:
-      'Mixed-method quantitative cohort tracking combined with qualitative student cognitive self-efficacy assessments. Longitudinal trials utilized double-blind rubric evaluation, biometric response markers during timed examinations, and structured formative diagnostic tracking across 12-month instructional cycles.',
-    findings: [
-      '34.8% measured improvement in structured essay question analytical depth among intervention cohorts.',
-      'Statistically significant reduction in student exam anxiety indices through periodic simulated test conditions.',
-      '92.4% transfer rate of core diagnostic correction protocols into self-regulated independent study habits.',
-      'Standardized rubric adoption resulted in a 41% decrease in recurring misconception errors during final revisions.'
-    ]
-  },
-  swot: {
-    strengths: [
-      '10+ years of proven academic excellence with consistent islandwide top rankers',
-      'Proprietary structured study packs, past paper matrices, and visual mind maps',
-      'High student retention and 99.2% overall batch examination pass rate',
-      'Personalized diagnostic feedback system addressing individual conceptual gaps'
-    ],
-    weaknesses: [
-      'High demand limits available physical seating slots for localized auditorium sessions',
-      'Time-intensive personalized paper marking requiring extensive schedule allocation',
-      'Geographical travel constraints for in-person outer-province seminar requests'
-    ],
-    opportunities: [
-      'Expansion of AI-assisted diagnostic student progress dashboards on digital LMS',
-      'Islandwide hybrid revision franchises in major educational hubs (Kandy, Galle, Kurunegala)',
-      'Publication of standardized secondary school study guides and problem workbooks',
-      'Institutional partnerships with international colleges and scholarship foundations'
-    ],
-    threats: [
-      'Unpredictable national examination schedule shifts and sudden syllabus revisions',
-      'Digital access disparities and internet bandwidth variations for remote rural students',
-      'Proliferation of unverified, low-quality commercial revision content across social media'
-    ]
-  },
-  artifacts: [
-    {
-      id: 'art1',
-      title: 'Modular Lesson Plan: High-Order Cognitive Scaffolding',
-      category: 'Instructional Blueprint',
-      description:
-        'A structured 4-phase pedagogical lesson architecture detailing inquiry prompts, cooperative group problem analysis, guided paper writing, and formative diagnostic assessment checkpoints.',
-      previewImage:
-        'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80',
-      pdfKey: 'pdf_artifact_art1',
-      fileName: 'Lesson_Plan_Cognitive_Scaffolding.pdf',
-      fileSize: 'PDF • 1.4 MB'
-    },
-    {
-      id: 'art2',
-      title: 'Comprehensive Exam Paper Marking & Diagnostic Rubric',
-      category: 'Assessment Framework',
-      description:
-        'The official multi-tier diagnostic grading rubric utilized during paper clinics to provide actionable point-by-point feedback across conceptual understanding, structure, and execution.',
-      previewImage:
-        'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=800&q=80',
-      pdfKey: 'pdf_artifact_art2',
-      fileName: 'Diagnostic_Assessment_Rubric.pdf',
-      fileSize: 'PDF • 1.1 MB'
-    },
-    {
-      id: 'art3',
-      title: 'Student Independent Revision & Time Allocation Matrix',
-      category: 'Mentorship Tool',
-      description:
-        'An adaptable 16-week study schedule and active recall planner designed to optimize student revision cycles, past paper timed practice, and cognitive recovery periods.',
-      previewImage:
-        'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80',
-      pdfKey: 'pdf_artifact_art3',
-      fileName: 'Revision_Time_Allocation_Matrix.pdf',
-      fileSize: 'PDF • 950 KB'
-    }
-  ],
-  reviews: [
-    {
-      id: 'r1',
-      name: 'Kavindi Perera',
-      role: '2025 Batch Student (District Ranker)',
-      rating: 5,
-      text: 'Miss Saduni explains even the most complex lessons in a calm, logical way. Her short-note booklets and weekly paper discussions completely transformed my confidence before the final exam!',
-      approved: true,
-      date: '2026-09-18'
-    },
-    {
-      id: 'r2',
-      name: 'Nethmi Wijesinghe',
-      role: 'Online Revision Student',
-      rating: 5,
-      text: 'The most organized online classes I have ever attended. Every session is interactive, clear, and the individual feedback on mock papers helped me jump from a C to an A.',
-      approved: true,
-      date: '2026-10-05'
-    },
-    {
-      id: 'r3',
-      name: 'Mrs. Dilani Jayawardena',
-      role: 'Parent of 2026 Batch Student',
-      rating: 5,
-      text: 'A truly dedicated educator who genuinely cares about her students’ discipline and academic growth. Highly recommended for both theory and revision classes.',
-      approved: true,
-      date: '2026-10-29'
-    }
-  ],
-  messages: [
-    {
-      id: 'm1',
-      name: 'Tharushi Silva',
-      phone: '+94 71 234 5678',
-      subject: 'Inquiry: 2026 / 2027 Theory & Revision Masterclass',
-      message:
-        'Hello Miss, I would like to know how to register for the upcoming Sunday online revision intake and receive the printed study pack.',
-      date: '2026-11-10 14:30',
-      read: false
-    }
-  ]
-};
 
 // ==========================================
 // UTILITY FUNCTIONS
@@ -649,57 +229,18 @@ function readFileAsDataUrl(file: File): Promise<string> {
 // ==========================================
 export default function App() {
   // ----------------------------------------
-  // Persistent Store
+  // Centralized Persistent Store Hook
   // ----------------------------------------
-  const [store, setStore] = useState<PortfolioStore>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return {
-          ...DEFAULT_DATA,
-          ...parsed,
-          profile: {
-            ...DEFAULT_DATA.profile,
-            ...(parsed.profile || {}),
-            stats: parsed.profile?.stats || DEFAULT_DATA.profile.stats,
-            socials: {
-              ...DEFAULT_DATA.profile.socials,
-              ...(parsed.profile?.socials || {})
-            }
-          },
-          philosophy: {
-            ...DEFAULT_DATA.philosophy,
-            ...(parsed.philosophy || {})
-          },
-          experiences: parsed.experiences || DEFAULT_DATA.experiences,
-          works: parsed.works || DEFAULT_DATA.works,
-          research: {
-            ...DEFAULT_DATA.research,
-            ...(parsed.research || {})
-          },
-          swot: {
-            ...DEFAULT_DATA.swot,
-            ...(parsed.swot || {})
-          },
-          artifacts: parsed.artifacts || DEFAULT_DATA.artifacts,
-          reviews: parsed.reviews || DEFAULT_DATA.reviews,
-          messages: parsed.messages || DEFAULT_DATA.messages
-        };
-      }
-    } catch (err) {
-      console.error('Failed to read localStorage:', err);
-    }
-    return DEFAULT_DATA;
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-    } catch (err) {
-      console.error('localStorage write failed:', err);
-    }
-  }, [store]);
+  const {
+    store,
+    updateStore,
+    replaceStore,
+    saveStatus,
+    lastSaveError,
+    editCount,
+    resetEditCount,
+    isStorageBlocked
+  } = usePersistentPortfolio();
 
   // ----------------------------------------
   // Toast Notifications
@@ -816,9 +357,10 @@ export default function App() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
-    const roles = store.profile.roles && store.profile.roles.length > 0
-      ? store.profile.roles
-      : ['Dedicated Educator', 'Academic Mentor', 'Curriculum Specialist', 'Student Success Coach'];
+    const roles =
+      store.profile.roles && store.profile.roles.length > 0
+        ? store.profile.roles
+        : ['Dedicated Educator', 'Academic Mentor', 'Curriculum Specialist', 'Student Success Coach'];
 
     const fullRole = roles[currentRoleIndex % roles.length];
     let timer: ReturnType<typeof setTimeout>;
@@ -922,19 +464,23 @@ export default function App() {
   };
 
   const handleDownloadArtifact = async (artifact: ArtifactItem) => {
-    await downloadPdfByKey(artifact.pdfKey, artifact.fileName || `${artifact.title.replace(/\s+/g, '_')}.pdf`, {
-      title: artifact.title,
-      subtitle: `${artifact.category} • Designed by ${store.profile.name}`,
-      lines: [
-        'PEDAGOGICAL INSTRUCTIONAL BLUEPRINT',
-        '',
-        'Description & Implementation Framework:',
-        artifact.description,
-        '',
-        'Pedagogical Doctrine: Conceptual Clarity, Continuous Feedback, and Academic Mastery.',
-        `Institution: ${store.profile.location}`
-      ]
-    });
+    await downloadPdfByKey(
+      artifact.pdfKey,
+      artifact.fileName || `${artifact.title.replace(/\s+/g, '_')}.pdf`,
+      {
+        title: artifact.title,
+        subtitle: `${artifact.category} • Designed by ${store.profile.name}`,
+        lines: [
+          'PEDAGOGICAL INSTRUCTIONAL BLUEPRINT',
+          '',
+          'Description & Implementation Framework:',
+          artifact.description,
+          '',
+          'Pedagogical Doctrine: Conceptual Clarity, Continuous Feedback, and Academic Mastery.',
+          `Institution: ${store.profile.location}`
+        ]
+      }
+    );
     triggerToast(`Downloaded ${artifact.title} PDF`);
   };
 
@@ -975,7 +521,9 @@ export default function App() {
   // ----------------------------------------
   // Image Viewer Modal for any image
   // ----------------------------------------
-  const [zoomImageModal, setZoomImageModal] = useState<{ src: string; caption?: string } | null>(null);
+  const [zoomImageModal, setZoomImageModal] = useState<{ src: string; caption?: string } | null>(
+    null
+  );
 
   // ----------------------------------------
   // Public Submit Review Modal
@@ -997,11 +545,11 @@ export default function App() {
       role: revRole.trim() || 'Student / Parent',
       rating: revRating,
       text: revText.trim(),
-      approved: false, // goes to admin review queue
+      approved: false,
       date: new Date().toISOString().split('T')[0]
     };
 
-    setStore((prev) => ({
+    updateStore((prev) => ({
       ...prev,
       reviews: [newRev, ...prev.reviews]
     }));
@@ -1052,7 +600,7 @@ export default function App() {
       read: false
     };
 
-    setStore((prev) => ({
+    updateStore((prev) => ({
       ...prev,
       messages: [newMessage, ...prev.messages]
     }));
@@ -1089,6 +637,64 @@ export default function App() {
       });
     }
   }, [isAdminUnlocked]);
+
+  // Full backup export that bundles both localStorage data and all IndexedDB PDFs
+  const handleExportFullBackup = async () => {
+    try {
+      const allPdfs = await getAllPdfsFromDB();
+      const backupPayload = {
+        app: 'Saduni Ranasinghe Educator Portfolio',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        store,
+        pdfs: allPdfs
+      };
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
+        type: 'application/json'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `saduni_portfolio_full_backup_${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      resetEditCount();
+      triggerToast('Complete portfolio backup (content + PDFs) downloaded!');
+    } catch (err: any) {
+      console.error('Backup export failed:', err);
+      triggerToast('Export failed: ' + (err?.message || 'Unknown error'), 'error');
+    }
+  };
+
+  // Full backup import that restores both state and IndexedDB PDFs
+  const handleImportFullBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target?.result as string);
+        const storeData = parsed.store || parsed;
+        if (storeData && storeData.profile) {
+          if (parsed.pdfs && typeof parsed.pdfs === 'object') {
+            await restoreAllPdfsToDB(parsed.pdfs);
+          }
+          replaceStore(storeData);
+          resetEditCount();
+          triggerToast('Portfolio backup restored successfully!');
+        } else {
+          triggerToast('Invalid backup JSON structure', 'error');
+        }
+      } catch (err) {
+        console.error('Import parse error:', err);
+        triggerToast('Failed to parse backup JSON file', 'error');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
 
   // ----------------------------------------
   // Confirmation Dialog
@@ -1168,34 +774,74 @@ export default function App() {
 
           {/* Desktop Navigation Links */}
           <nav className="hidden lg:flex items-center gap-6 xl:gap-7 text-xs xl:text-sm font-medium text-[#cbd5e1]">
-            <button type="button" onClick={() => scrollToSection('home')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('home')}
+              className="hover:text-[#f472b6] transition"
+            >
               Home
             </button>
-            <button type="button" onClick={() => scrollToSection('philosophy')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('philosophy')}
+              className="hover:text-[#f472b6] transition"
+            >
               Philosophy
             </button>
-            <button type="button" onClick={() => scrollToSection('about')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('about')}
+              className="hover:text-[#f472b6] transition"
+            >
               About
             </button>
-            <button type="button" onClick={() => scrollToSection('experience')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('experience')}
+              className="hover:text-[#f472b6] transition"
+            >
               Experience
             </button>
-            <button type="button" onClick={() => scrollToSection('classes')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('classes')}
+              className="hover:text-[#f472b6] transition"
+            >
               Classes/Work
             </button>
-            <button type="button" onClick={() => scrollToSection('research')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('research')}
+              className="hover:text-[#f472b6] transition"
+            >
               Research
             </button>
-            <button type="button" onClick={() => scrollToSection('reviews')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('reviews')}
+              className="hover:text-[#f472b6] transition"
+            >
               Reviews
             </button>
-            <button type="button" onClick={() => scrollToSection('swot')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('swot')}
+              className="hover:text-[#f472b6] transition"
+            >
               SWOT
             </button>
-            <button type="button" onClick={() => scrollToSection('artifacts')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('artifacts')}
+              className="hover:text-[#f472b6] transition"
+            >
               Artifacts
             </button>
-            <button type="button" onClick={() => scrollToSection('contact')} className="hover:text-[#f472b6] transition">
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact')}
+              className="hover:text-[#f472b6] transition"
+            >
               Contact
             </button>
           </nav>
@@ -1437,7 +1083,10 @@ export default function App() {
       {/* ==========================================
           3. SECTION 1 — TEACHING PHILOSOPHY (PLACED FIRST)
       ========================================== */}
-      <section id="philosophy" className="py-20 lg:py-28 bg-[#1a1625]/60 border-y border-white/[0.07] relative">
+      <section
+        id="philosophy"
+        className="py-20 lg:py-28 bg-[#1a1625]/60 border-y border-white/[0.07] relative"
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-[#f472b6]">
@@ -1446,9 +1095,7 @@ export default function App() {
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white">
               {store.philosophy.title}
             </h2>
-            <p className="text-base sm:text-lg text-[#cbd5e1]">
-              {store.philosophy.subtitle}
-            </p>
+            <p className="text-base sm:text-lg text-[#cbd5e1]">{store.philosophy.subtitle}</p>
           </div>
 
           {/* Quotation Highlight Card */}
@@ -1521,7 +1168,9 @@ export default function App() {
                       type="button"
                       onClick={() =>
                         setPhilosophyIndex(
-                          (prev) => (prev - 1 + store.philosophy.photos.length) % store.philosophy.photos.length
+                          (prev) =>
+                            (prev - 1 + store.philosophy.photos.length) %
+                            store.philosophy.photos.length
                         )
                       }
                       className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-[#f472b6] text-white flex items-center justify-center backdrop-blur-md transition"
@@ -1614,7 +1263,10 @@ export default function App() {
       {/* ==========================================
           5. SECTION 3 — ACADEMIC & PROFESSIONAL EXPERIENCE
       ========================================== */}
-      <section id="experience" className="py-20 lg:py-28 bg-[#1a1625]/60 border-t border-white/[0.07]">
+      <section
+        id="experience"
+        className="py-20 lg:py-28 bg-[#1a1625]/60 border-t border-white/[0.07]"
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#f472b6]">
@@ -1624,7 +1276,8 @@ export default function App() {
               Academic &amp; Professional Experience
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              A timeline of leadership roles, lectureships, and curriculum modernization appointments.
+              A timeline of leadership roles, lectureships, and curriculum modernization
+              appointments.
             </p>
           </div>
 
@@ -1716,7 +1369,8 @@ export default function App() {
               Work, Classes &amp; Special Courses
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              Explore structured theory masterclasses, target paper booster clinics, and seminar schedules.
+              Explore structured theory masterclasses, target paper booster clinics, and seminar
+              schedules.
             </p>
           </div>
 
@@ -1744,7 +1398,9 @@ export default function App() {
               const currentPhotoIdx = workCardIndices[work.id] || 0;
               const photoCount = work.images?.length || 0;
               const currentImg =
-                photoCount > 0 ? work.images[currentPhotoIdx] : 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80';
+                photoCount > 0
+                  ? work.images[currentPhotoIdx]
+                  : 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80';
 
               return (
                 <div
@@ -1848,7 +1504,10 @@ export default function App() {
       {/* ==========================================
           7. SECTION 5 — RESEARCH PROPOSAL
       ========================================== */}
-      <section id="research" className="py-20 lg:py-28 bg-[#1a1625]/60 border-y border-white/[0.07]">
+      <section
+        id="research"
+        className="py-20 lg:py-28 bg-[#1a1625]/60 border-y border-white/[0.07]"
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#f472b6]">
@@ -1858,7 +1517,8 @@ export default function App() {
               Pedagogical Research Proposal
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              Empirical investigation into cognitive scaffolding models and diagnostic essay marking rubrics.
+              Empirical investigation into cognitive scaffolding models and diagnostic essay
+              marking rubrics.
             </p>
           </div>
 
@@ -1973,7 +1633,8 @@ export default function App() {
                 Verified Reviews &amp; Testimonials
               </h2>
               <p className="text-base text-[#cbd5e1] max-w-2xl">
-                Read direct feedback from high-ranking exam batches, revision participants, and proud parents.
+                Read direct feedback from high-ranking exam batches, revision participants, and proud
+                parents.
               </p>
             </div>
 
@@ -2006,9 +1667,7 @@ export default function App() {
                       />
                     ))}
                   </div>
-                  <p className="text-sm text-[#cbd5e1] leading-relaxed italic">
-                    "{rev.text}"
-                  </p>
+                  <p className="text-sm text-[#cbd5e1] leading-relaxed italic">"{rev.text}"</p>
                 </div>
 
                 <div className="pt-4 border-t border-white/10 flex items-center justify-between">
@@ -2037,7 +1696,8 @@ export default function App() {
               Pedagogical SWOT Analysis Matrix
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              A strategic evaluation of teaching competencies, operational challenges, future pathways, and mitigation doctrines.
+              A strategic evaluation of teaching competencies, operational challenges, future
+              pathways, and mitigation doctrines.
             </p>
           </div>
 
@@ -2143,7 +1803,8 @@ export default function App() {
               Pedagogical Artifacts &amp; Blueprints
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              Download and inspect authentic lesson architectures, marking schemas, and student revision planners.
+              Download and inspect authentic lesson architectures, marking schemas, and student
+              revision planners.
             </p>
           </div>
 
@@ -2202,7 +1863,10 @@ export default function App() {
       {/* ==========================================
           11. SECTION 9 — CONTACT ME
       ========================================== */}
-      <section id="contact" className="py-20 lg:py-28 bg-[#1a1625]/60 border-t border-white/[0.07]">
+      <section
+        id="contact"
+        className="py-20 lg:py-28 bg-[#1a1625]/60 border-t border-white/[0.07]"
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#f472b6]">
@@ -2212,7 +1876,8 @@ export default function App() {
               Connect &amp; Enroll
             </h2>
             <p className="text-base text-[#cbd5e1]">
-              Reach out directly for class enrollment inquiries, paper revision booster admissions, or academic seminars.
+              Reach out directly for class enrollment inquiries, paper revision booster admissions,
+              or academic seminars.
             </p>
           </div>
 
@@ -2229,7 +1894,9 @@ export default function App() {
                   <MessageCircle className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Direct WhatsApp</p>
+                  <p className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                    Direct WhatsApp
+                  </p>
                   <p className="text-base font-bold text-white group-hover:text-emerald-400 transition">
                     {store.profile.whatsappNumber}
                   </p>
@@ -2245,7 +1912,9 @@ export default function App() {
                   <Mail className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#f472b6] uppercase tracking-wider">Email Inquiry</p>
+                  <p className="text-xs font-bold text-[#f472b6] uppercase tracking-wider">
+                    Email Inquiry
+                  </p>
                   <p className="text-base font-bold text-white group-hover:text-[#f472b6] transition">
                     {store.profile.email}
                   </p>
@@ -2258,9 +1927,13 @@ export default function App() {
                   <MapPin className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-[#c084fc] uppercase tracking-wider">Service Location</p>
+                  <p className="text-xs font-bold text-[#c084fc] uppercase tracking-wider">
+                    Service Location
+                  </p>
                   <p className="text-base font-bold text-white">{store.profile.location}</p>
-                  <p className="text-xs text-[#94a3b8]">Physical audit halls &amp; interactive Zoom Live</p>
+                  <p className="text-xs text-[#94a3b8]">
+                    Physical audit halls &amp; interactive Zoom Live
+                  </p>
                 </div>
               </div>
             </div>
@@ -2426,7 +2099,9 @@ export default function App() {
                       type="button"
                       onClick={() =>
                         setModalPhotoIndex(
-                          (prev) => (prev - 1 + activeWorkModal.images.length) % activeWorkModal.images.length
+                          (prev) =>
+                            (prev - 1 + activeWorkModal.images.length) %
+                            activeWorkModal.images.length
                         )
                       }
                       className="w-10 h-10 rounded-full bg-black/60 hover:bg-[#f472b6] text-white flex items-center justify-center backdrop-blur-md transition"
@@ -2495,7 +2170,9 @@ export default function App() {
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-lg font-bold text-white">Submit a Student Review</h3>
-                <p className="text-xs text-[#cbd5e1]">Your feedback helps future students choose with confidence.</p>
+                <p className="text-xs text-[#cbd5e1]">
+                  Your feedback helps future students choose with confidence.
+                </p>
               </div>
               <button
                 type="button"
@@ -2510,12 +2187,16 @@ export default function App() {
               <div className="py-8 text-center space-y-2">
                 <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
                 <h4 className="text-lg font-bold text-white">Review Received!</h4>
-                <p className="text-xs text-[#cbd5e1]">Thank you! Your feedback will appear after educator verification.</p>
+                <p className="text-xs text-[#cbd5e1]">
+                  Thank you! Your feedback will appear after educator verification.
+                </p>
               </div>
             ) : (
               <form onSubmit={handleSubmitReview} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">Your Name *</label>
+                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
+                    Your Name *
+                  </label>
                   <input
                     type="text"
                     value={revName}
@@ -2527,7 +2208,9 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">Exam Batch / Role</label>
+                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
+                    Exam Batch / Role
+                  </label>
                   <input
                     type="text"
                     value={revRole}
@@ -2554,12 +2237,16 @@ export default function App() {
                         />
                       </button>
                     ))}
-                    <span className="text-xs font-bold text-[#f472b6] ml-2">{revRating} of 5 Stars</span>
+                    <span className="text-xs font-bold text-[#f472b6] ml-2">
+                      {revRating} of 5 Stars
+                    </span>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">Review Comments *</label>
+                  <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
+                    Review Comments *
+                  </label>
                   <textarea
                     rows={4}
                     value={revText}
@@ -2702,6 +2389,48 @@ export default function App() {
       ========================================== */}
       {isAdminUnlocked && (
         <div className="fixed inset-0 z-50 bg-[#120f1a] overflow-y-auto text-slate-100">
+          {/* Storage Alert Banner if storage blocked */}
+          {isStorageBlocked && (
+            <div className="bg-rose-500/20 border-b border-rose-500/40 px-4 sm:px-8 py-3 text-xs text-rose-200 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>
+                <strong>Warning:</strong> Browser storage (localStorage/IndexedDB) is restricted or
+                blocked (e.g. Private/Incognito mode). Changes may not persist after this session is
+                closed.
+              </span>
+            </div>
+          )}
+
+          {/* Backup Reminder Banner after 10 edits */}
+          {editCount >= 10 && (
+            <div className="bg-[#262135] border-b border-[#f472b6]/30 px-4 sm:px-8 py-2.5 text-xs text-[#cbd5e1] flex items-center justify-between gap-4">
+              <span className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#f472b6]" />
+                <span>
+                  You have made <strong>{editCount} changes</strong> in this session. We recommend
+                  downloading an updated JSON backup.
+                </span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportFullBackup}
+                  className="px-3 py-1 rounded-lg bg-[#f472b6] text-[#120f1a] font-bold hover:opacity-95 transition"
+                >
+                  Export Backup
+                </button>
+                <button
+                  type="button"
+                  onClick={resetEditCount}
+                  className="px-2 py-1 text-slate-400 hover:text-white"
+                  title="Dismiss reminder"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Top Admin Bar */}
           <div className="sticky top-0 z-20 bg-[#1a1625]/95 backdrop-blur-md border-b border-white/10 px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -2709,14 +2438,36 @@ export default function App() {
                 SR
               </div>
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span>Saduni Ranasinghe • Admin Studio</span>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-white">
+                    Saduni Ranasinghe • Admin Studio
+                  </h2>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                     Unlocked
                   </span>
-                </h2>
+
+                  {/* Real-time Save Status Indicators */}
+                  {saveStatus === 'saving' && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1 animate-pulse">
+                      <RotateCcw className="w-3 h-3 animate-spin" /> Saving...
+                    </span>
+                  )}
+                  {saveStatus === 'saved' && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 transition-all">
+                      <CheckCircle2 className="w-3 h-3" /> Saved ✓
+                    </span>
+                  )}
+                  {saveStatus === 'error' && (
+                    <span
+                      className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1"
+                      title={lastSaveError || 'Error writing to storage'}
+                    >
+                      <AlertCircle className="w-3 h-3 text-rose-400" /> Save Failed: {lastSaveError}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-[#94a3b8]">
-                  Auto-saved to localStorage • Accessible via <span className="text-[#f472b6]">/#admin</span> or <span className="text-[#f472b6]">Ctrl+Shift+A</span>
+                  Immediate local persistence • Auto-flushed on tab exit
                 </p>
               </div>
             </div>
@@ -2800,11 +2551,11 @@ export default function App() {
                             const file = e.target.files?.[0];
                             if (!file) return;
                             const compressed = await compressImageFile(file, 800, 0.85);
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               profile: { ...prev.profile, portraitUrl: compressed }
                             }));
-                            triggerToast('Portrait photo updated');
+                            triggerToast('Portrait photo updated and saved');
                           }}
                           className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6] hover:file:bg-[#f472b6]/30 cursor-pointer"
                         />
@@ -2820,12 +2571,13 @@ export default function App() {
                             min="75"
                             max="200"
                             value={store.profile.portraitZoom}
-                            onChange={(e) =>
-                              setStore((prev) => ({
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              updateStore((prev) => ({
                                 ...prev,
-                                profile: { ...prev.profile, portraitZoom: Number(e.target.value) }
-                              }))
-                            }
+                                profile: { ...prev.profile, portraitZoom: val }
+                              }));
+                            }}
                             className="w-full accent-[#f472b6]"
                           />
                         </div>
@@ -2838,12 +2590,13 @@ export default function App() {
                             min="-50"
                             max="50"
                             value={store.profile.portraitOffsetY}
-                            onChange={(e) =>
-                              setStore((prev) => ({
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              updateStore((prev) => ({
                                 ...prev,
-                                profile: { ...prev.profile, portraitOffsetY: Number(e.target.value) }
-                              }))
-                            }
+                                profile: { ...prev.profile, portraitOffsetY: val }
+                              }));
+                            }}
                             className="w-full accent-[#f472b6]"
                           />
                         </div>
@@ -2865,7 +2618,9 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-[#cbd5e1]">
-                    Upload your official Curriculum Vitae PDF directly from your device (PC or Phone). It is securely stored inside browser IndexedDB and immediately served when students click "Download CV".
+                    Upload your official Curriculum Vitae PDF directly from your device (PC or
+                    Phone). It is securely stored inside browser IndexedDB and immediately served
+                    when students click "Download CV".
                   </p>
 
                   <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -2916,12 +2671,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.profile.name}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, name: e.target.value }
-                          }))
-                        }
+                            profile: { ...prev.profile, name: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -2930,12 +2686,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.profile.tagline}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, tagline: e.target.value }
-                          }))
-                        }
+                            profile: { ...prev.profile, tagline: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -2953,12 +2710,15 @@ export default function App() {
                             type="text"
                             value={role}
                             onChange={(e) => {
-                              const newRoles = [...store.profile.roles];
-                              newRoles[rIdx] = e.target.value;
-                              setStore((prev) => ({
-                                ...prev,
-                                profile: { ...prev.profile, roles: newRoles }
-                              }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newRoles = [...prev.profile.roles];
+                                newRoles[rIdx] = val;
+                                return {
+                                  ...prev,
+                                  profile: { ...prev.profile, roles: newRoles }
+                                };
+                              });
                             }}
                             className="flex-1 px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -2966,10 +2726,12 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                const newRoles = store.profile.roles.filter((_, i) => i !== rIdx);
-                                setStore((prev) => ({
+                                updateStore((prev) => ({
                                   ...prev,
-                                  profile: { ...prev.profile, roles: newRoles }
+                                  profile: {
+                                    ...prev.profile,
+                                    roles: prev.profile.roles.filter((_, i) => i !== rIdx)
+                                  }
                                 }));
                               }}
                               className="p-2 text-rose-400 hover:text-rose-300"
@@ -2984,7 +2746,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setStore((prev) => ({
+                          updateStore((prev) => ({
                             ...prev,
                             profile: {
                               ...prev.profile,
@@ -3004,12 +2766,13 @@ export default function App() {
                     <textarea
                       rows={2}
                       value={store.profile.heroBio}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          profile: { ...prev.profile, heroBio: e.target.value }
-                        }))
-                      }
+                          profile: { ...prev.profile, heroBio: val }
+                        }));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                     />
                   </div>
@@ -3019,12 +2782,13 @@ export default function App() {
                     <textarea
                       rows={4}
                       value={store.profile.aboutBio}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          profile: { ...prev.profile, aboutBio: e.target.value }
-                        }))
-                      }
+                          profile: { ...prev.profile, aboutBio: val }
+                        }));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                     />
                   </div>
@@ -3035,39 +2799,52 @@ export default function App() {
                   <h3 className="text-lg font-bold text-white">4 Highlight Metric Counters</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {store.profile.stats.map((stat, sIdx) => (
-                      <div key={stat.id || sIdx} className="p-4 bg-[#1a1625] rounded-2xl border border-white/10 space-y-2">
+                      <div
+                        key={stat.id || sIdx}
+                        className="p-4 bg-[#1a1625] rounded-2xl border border-white/10 space-y-2"
+                      >
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-bold text-[#f472b6]">Metric 0{sIdx + 1}</span>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[11px] text-[#cbd5e1] block mb-1">Value / Number</label>
+                            <label className="text-[11px] text-[#cbd5e1] block mb-1">
+                              Value / Number
+                            </label>
                             <input
                               type="text"
                               value={stat.value}
                               onChange={(e) => {
-                                const newStats = [...store.profile.stats];
-                                newStats[sIdx] = { ...newStats[sIdx], value: e.target.value };
-                                setStore((prev) => ({
-                                  ...prev,
-                                  profile: { ...prev.profile, stats: newStats }
-                                }));
+                                const val = e.target.value;
+                                updateStore((prev) => {
+                                  const newStats = [...prev.profile.stats];
+                                  newStats[sIdx] = { ...newStats[sIdx], value: val };
+                                  return {
+                                    ...prev,
+                                    profile: { ...prev.profile, stats: newStats }
+                                  };
+                                });
                               }}
                               className="w-full px-3 py-1.5 rounded-lg bg-[#262135] border border-white/10 text-xs text-white font-bold"
                             />
                           </div>
                           <div>
-                            <label className="text-[11px] text-[#cbd5e1] block mb-1">Metric Label</label>
+                            <label className="text-[11px] text-[#cbd5e1] block mb-1">
+                              Metric Label
+                            </label>
                             <input
                               type="text"
                               value={stat.label}
                               onChange={(e) => {
-                                const newStats = [...store.profile.stats];
-                                newStats[sIdx] = { ...newStats[sIdx], label: e.target.value };
-                                setStore((prev) => ({
-                                  ...prev,
-                                  profile: { ...prev.profile, stats: newStats }
-                                }));
+                                const val = e.target.value;
+                                updateStore((prev) => {
+                                  const newStats = [...prev.profile.stats];
+                                  newStats[sIdx] = { ...newStats[sIdx], label: val };
+                                  return {
+                                    ...prev,
+                                    profile: { ...prev.profile, stats: newStats }
+                                  };
+                                });
                               }}
                               className="w-full px-3 py-1.5 rounded-lg bg-[#262135] border border-white/10 text-xs text-white"
                             />
@@ -3087,12 +2864,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.profile.location}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, location: e.target.value }
-                          }))
-                        }
+                            profile: { ...prev.profile, location: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -3101,12 +2879,13 @@ export default function App() {
                       <input
                         type="email"
                         value={store.profile.email}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, email: e.target.value }
-                          }))
-                        }
+                            profile: { ...prev.profile, email: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -3115,12 +2894,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.profile.whatsappNumber}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, whatsappNumber: e.target.value }
-                          }))
-                        }
+                            profile: { ...prev.profile, whatsappNumber: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -3153,18 +2933,19 @@ export default function App() {
                         <input
                           type="text"
                           value={store.profile.socials[key]}
-                          onChange={(e) =>
-                            setStore((prev) => ({
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            updateStore((prev) => ({
                               ...prev,
                               profile: {
                                 ...prev.profile,
                                 socials: {
                                   ...prev.profile.socials,
-                                  [key]: e.target.value
+                                  [key]: val
                                 }
                               }
-                            }))
-                          }
+                            }));
+                          }}
                           className="w-full px-4 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                         />
                       </div>
@@ -3186,12 +2967,13 @@ export default function App() {
                     <input
                       type="text"
                       value={store.philosophy.title}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          philosophy: { ...prev.philosophy, title: e.target.value }
-                        }))
-                      }
+                          philosophy: { ...prev.philosophy, title: val }
+                        }));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                     />
                   </div>
@@ -3200,12 +2982,13 @@ export default function App() {
                     <input
                       type="text"
                       value={store.philosophy.subtitle}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          philosophy: { ...prev.philosophy, subtitle: e.target.value }
-                        }))
-                      }
+                          philosophy: { ...prev.philosophy, subtitle: val }
+                        }));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                     />
                   </div>
@@ -3215,12 +2998,13 @@ export default function App() {
                       <textarea
                         rows={3}
                         value={store.philosophy.quote}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            philosophy: { ...prev.philosophy, quote: e.target.value }
-                          }))
-                        }
+                            philosophy: { ...prev.philosophy, quote: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -3229,12 +3013,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.philosophy.quoteAuthor}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            philosophy: { ...prev.philosophy, quoteAuthor: e.target.value }
-                          }))
-                        }
+                            philosophy: { ...prev.philosophy, quoteAuthor: val }
+                          }));
+                        }}
                         className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                       />
                     </div>
@@ -3244,12 +3029,13 @@ export default function App() {
                     <textarea
                       rows={3}
                       value={store.philosophy.approach}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          philosophy: { ...prev.philosophy, approach: e.target.value }
-                        }))
-                      }
+                          philosophy: { ...prev.philosophy, approach: val }
+                        }));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
                     />
                   </div>
@@ -3260,7 +3046,10 @@ export default function App() {
                   <h3 className="text-lg font-bold text-white">3 Core Pillars</h3>
                   <div className="space-y-4">
                     {store.philosophy.pillars.map((pillar, pIdx) => (
-                      <div key={pillar.id} className="p-4 bg-[#1a1625] rounded-2xl border border-white/10 space-y-3">
+                      <div
+                        key={pillar.id}
+                        className="p-4 bg-[#1a1625] rounded-2xl border border-white/10 space-y-3"
+                      >
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="text-xs text-[#cbd5e1] block mb-1">Pillar Title</label>
@@ -3268,12 +3057,15 @@ export default function App() {
                               type="text"
                               value={pillar.title}
                               onChange={(e) => {
-                                const newPillars = [...store.philosophy.pillars];
-                                newPillars[pIdx] = { ...newPillars[pIdx], title: e.target.value };
-                                setStore((prev) => ({
-                                  ...prev,
-                                  philosophy: { ...prev.philosophy, pillars: newPillars }
-                                }));
+                                const val = e.target.value;
+                                updateStore((prev) => {
+                                  const newPillars = [...prev.philosophy.pillars];
+                                  newPillars[pIdx] = { ...newPillars[pIdx], title: val };
+                                  return {
+                                    ...prev,
+                                    philosophy: { ...prev.philosophy, pillars: newPillars }
+                                  };
+                                });
                               }}
                               className="w-full px-3 py-2 rounded-xl bg-[#262135] border border-white/10 text-xs text-white font-bold"
                             />
@@ -3283,15 +3075,15 @@ export default function App() {
                             <select
                               value={pillar.iconName}
                               onChange={(e) => {
-                                const newPillars = [...store.philosophy.pillars];
-                                newPillars[pIdx] = {
-                                  ...newPillars[pIdx],
-                                  iconName: e.target.value as any
-                                };
-                                setStore((prev) => ({
-                                  ...prev,
-                                  philosophy: { ...prev.philosophy, pillars: newPillars }
-                                }));
+                                const val = e.target.value as any;
+                                updateStore((prev) => {
+                                  const newPillars = [...prev.philosophy.pillars];
+                                  newPillars[pIdx] = { ...newPillars[pIdx], iconName: val };
+                                  return {
+                                    ...prev,
+                                    philosophy: { ...prev.philosophy, pillars: newPillars }
+                                  };
+                                });
                               }}
                               className="w-full px-3 py-2 rounded-xl bg-[#262135] border border-white/10 text-xs text-white"
                             >
@@ -3310,12 +3102,15 @@ export default function App() {
                             rows={2}
                             value={pillar.description}
                             onChange={(e) => {
-                              const newPillars = [...store.philosophy.pillars];
-                              newPillars[pIdx] = { ...newPillars[pIdx], description: e.target.value };
-                              setStore((prev) => ({
-                                ...prev,
-                                philosophy: { ...prev.philosophy, pillars: newPillars }
-                              }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newPillars = [...prev.philosophy.pillars];
+                                newPillars[pIdx] = { ...newPillars[pIdx], description: val };
+                                return {
+                                  ...prev,
+                                  philosophy: { ...prev.philosophy, pillars: newPillars }
+                                };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#262135] border border-white/10 text-xs text-white"
                           />
@@ -3330,17 +3125,22 @@ export default function App() {
                   <h3 className="text-lg font-bold text-white">Philosophy Carousel Photos</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {store.philosophy.photos.map((ph, phIdx) => (
-                      <div key={phIdx} className="bg-[#1a1625] rounded-2xl border border-white/10 p-3 space-y-2">
+                      <div
+                        key={phIdx}
+                        className="bg-[#1a1625] rounded-2xl border border-white/10 p-3 space-y-2"
+                      >
                         <div className="h-32 w-full rounded-xl overflow-hidden bg-black/40">
                           <img src={ph} alt="Slide" className="w-full h-full object-cover" />
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            const newPhotos = store.philosophy.photos.filter((_, i) => i !== phIdx);
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
-                              philosophy: { ...prev.philosophy, photos: newPhotos }
+                              philosophy: {
+                                ...prev.philosophy,
+                                photos: prev.philosophy.photos.filter((_, i) => i !== phIdx)
+                              }
                             }));
                           }}
                           className="w-full py-1.5 rounded-lg bg-rose-500/20 text-rose-300 text-xs font-semibold hover:bg-rose-500/30"
@@ -3362,7 +3162,7 @@ export default function App() {
                         const file = e.target.files?.[0];
                         if (!file) return;
                         const compressed = await compressImageFile(file, 1000, 0.75);
-                        setStore((prev) => ({
+                        updateStore((prev) => ({
                           ...prev,
                           philosophy: {
                             ...prev.philosophy,
@@ -3397,7 +3197,7 @@ export default function App() {
                         bullets: ['Spearheaded academic course development.'],
                         images: []
                       };
-                      setStore((prev) => ({
+                      updateStore((prev) => ({
                         ...prev,
                         experiences: [newExp, ...prev.experiences]
                       }));
@@ -3411,13 +3211,16 @@ export default function App() {
 
                 <div className="space-y-6">
                   {store.experiences.map((exp, eIdx) => (
-                    <div key={exp.id} className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4">
+                    <div
+                      key={exp.id}
+                      className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4"
+                    >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-[#f472b6]">Entry #{eIdx + 1}</span>
                         <button
                           type="button"
                           onClick={() => {
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               experiences: prev.experiences.filter((x) => x.id !== exp.id)
                             }));
@@ -3436,9 +3239,12 @@ export default function App() {
                             type="text"
                             value={exp.role}
                             onChange={(e) => {
-                              const newArr = [...store.experiences];
-                              newArr[eIdx] = { ...newArr[eIdx], role: e.target.value };
-                              setStore((prev) => ({ ...prev, experiences: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.experiences];
+                                newArr[eIdx] = { ...newArr[eIdx], role: val };
+                                return { ...prev, experiences: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -3449,22 +3255,30 @@ export default function App() {
                             type="text"
                             value={exp.institution}
                             onChange={(e) => {
-                              const newArr = [...store.experiences];
-                              newArr[eIdx] = { ...newArr[eIdx], institution: e.target.value };
-                              setStore((prev) => ({ ...prev, experiences: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.experiences];
+                                newArr[eIdx] = { ...newArr[eIdx], institution: val };
+                                return { ...prev, experiences: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
                         </div>
                         <div>
-                          <label className="text-xs text-[#cbd5e1] block mb-1">Period (e.g. 2020 – Present)</label>
+                          <label className="text-xs text-[#cbd5e1] block mb-1">
+                            Period (e.g. 2020 – Present)
+                          </label>
                           <input
                             type="text"
                             value={exp.period}
                             onChange={(e) => {
-                              const newArr = [...store.experiences];
-                              newArr[eIdx] = { ...newArr[eIdx], period: e.target.value };
-                              setStore((prev) => ({ ...prev, experiences: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.experiences];
+                                newArr[eIdx] = { ...newArr[eIdx], period: val };
+                                return { ...prev, experiences: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -3475,9 +3289,12 @@ export default function App() {
                             type="text"
                             value={exp.location}
                             onChange={(e) => {
-                              const newArr = [...store.experiences];
-                              newArr[eIdx] = { ...newArr[eIdx], location: e.target.value };
-                              setStore((prev) => ({ ...prev, experiences: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.experiences];
+                                newArr[eIdx] = { ...newArr[eIdx], location: val };
+                                return { ...prev, experiences: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -3496,20 +3313,28 @@ export default function App() {
                                 type="text"
                                 value={bullet}
                                 onChange={(e) => {
-                                  const newArr = [...store.experiences];
-                                  const newBullets = [...newArr[eIdx].bullets];
-                                  newBullets[bIdx] = e.target.value;
-                                  newArr[eIdx] = { ...newArr[eIdx], bullets: newBullets };
-                                  setStore((prev) => ({ ...prev, experiences: newArr }));
+                                  const val = e.target.value;
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.experiences];
+                                    const newBullets = [...newArr[eIdx].bullets];
+                                    newBullets[bIdx] = val;
+                                    newArr[eIdx] = { ...newArr[eIdx], bullets: newBullets };
+                                    return { ...prev, experiences: newArr };
+                                  });
                                 }}
                                 className="flex-1 px-3 py-1.5 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                               />
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const newArr = [...store.experiences];
-                                  newArr[eIdx].bullets = newArr[eIdx].bullets.filter((_, i) => i !== bIdx);
-                                  setStore((prev) => ({ ...prev, experiences: newArr }));
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.experiences];
+                                    newArr[eIdx] = {
+                                      ...newArr[eIdx],
+                                      bullets: newArr[eIdx].bullets.filter((_, i) => i !== bIdx)
+                                    };
+                                    return { ...prev, experiences: newArr };
+                                  });
                                 }}
                                 className="text-rose-400 p-1"
                               >
@@ -3521,9 +3346,14 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            const newArr = [...store.experiences];
-                            newArr[eIdx].bullets = [...newArr[eIdx].bullets, 'New milestone bullet point'];
-                            setStore((prev) => ({ ...prev, experiences: newArr }));
+                            updateStore((prev) => {
+                              const newArr = [...prev.experiences];
+                              newArr[eIdx] = {
+                                ...newArr[eIdx],
+                                bullets: [...newArr[eIdx].bullets, 'New milestone bullet point']
+                              };
+                              return { ...prev, experiences: newArr };
+                            });
                           }}
                           className="mt-2 text-xs text-[#f472b6] font-semibold flex items-center gap-1 hover:underline"
                         >
@@ -3536,14 +3366,22 @@ export default function App() {
                         <label className="text-xs text-[#cbd5e1] block mb-2">Attached Event Photos</label>
                         <div className="flex flex-wrap items-center gap-3">
                           {exp.images.map((img, imgIdx) => (
-                            <div key={imgIdx} className="relative w-20 h-16 rounded-xl overflow-hidden border border-white/15">
+                            <div
+                              key={imgIdx}
+                              className="relative w-20 h-16 rounded-xl overflow-hidden border border-white/15"
+                            >
                               <img src={img} alt="Event" className="w-full h-full object-cover" />
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const newArr = [...store.experiences];
-                                  newArr[eIdx].images = newArr[eIdx].images.filter((_, i) => i !== imgIdx);
-                                  setStore((prev) => ({ ...prev, experiences: newArr }));
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.experiences];
+                                    newArr[eIdx] = {
+                                      ...newArr[eIdx],
+                                      images: newArr[eIdx].images.filter((_, i) => i !== imgIdx)
+                                    };
+                                    return { ...prev, experiences: newArr };
+                                  });
                                 }}
                                 className="absolute top-1 right-1 bg-black/70 text-rose-400 rounded-full p-0.5"
                               >
@@ -3562,9 +3400,14 @@ export default function App() {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
                                 const comp = await compressImageFile(file, 800, 0.75);
-                                const newArr = [...store.experiences];
-                                newArr[eIdx].images = [...newArr[eIdx].images, comp];
-                                setStore((prev) => ({ ...prev, experiences: newArr }));
+                                updateStore((prev) => {
+                                  const newArr = [...prev.experiences];
+                                  newArr[eIdx] = {
+                                    ...newArr[eIdx],
+                                    images: [...newArr[eIdx].images, comp]
+                                  };
+                                  return { ...prev, experiences: newArr };
+                                });
                               }}
                               className="hidden"
                             />
@@ -3597,7 +3440,7 @@ export default function App() {
                           'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80'
                         ]
                       };
-                      setStore((prev) => ({
+                      updateStore((prev) => ({
                         ...prev,
                         works: [newWork, ...prev.works]
                       }));
@@ -3611,18 +3454,23 @@ export default function App() {
 
                 <div className="space-y-6">
                   {store.works.map((work, wIdx) => (
-                    <div key={work.id} className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4">
+                    <div
+                      key={work.id}
+                      className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4"
+                    >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             disabled={wIdx === 0}
                             onClick={() => {
-                              const newArr = [...store.works];
-                              const temp = newArr[wIdx - 1];
-                              newArr[wIdx - 1] = newArr[wIdx];
-                              newArr[wIdx] = temp;
-                              setStore((prev) => ({ ...prev, works: newArr }));
+                              updateStore((prev) => {
+                                const newArr = [...prev.works];
+                                const temp = newArr[wIdx - 1];
+                                newArr[wIdx - 1] = newArr[wIdx];
+                                newArr[wIdx] = temp;
+                                return { ...prev, works: newArr };
+                              });
                             }}
                             className="p-1 rounded bg-[#1a1625] text-slate-300 disabled:opacity-30"
                             title="Move Up"
@@ -3633,11 +3481,13 @@ export default function App() {
                             type="button"
                             disabled={wIdx === store.works.length - 1}
                             onClick={() => {
-                              const newArr = [...store.works];
-                              const temp = newArr[wIdx + 1];
-                              newArr[wIdx + 1] = newArr[wIdx];
-                              newArr[wIdx] = temp;
-                              setStore((prev) => ({ ...prev, works: newArr }));
+                              updateStore((prev) => {
+                                const newArr = [...prev.works];
+                                const temp = newArr[wIdx + 1];
+                                newArr[wIdx + 1] = newArr[wIdx];
+                                newArr[wIdx] = temp;
+                                return { ...prev, works: newArr };
+                              });
                             }}
                             className="p-1 rounded bg-[#1a1625] text-slate-300 disabled:opacity-30"
                             title="Move Down"
@@ -3650,7 +3500,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               works: prev.works.filter((w) => w.id !== work.id)
                             }));
@@ -3669,9 +3519,12 @@ export default function App() {
                             type="text"
                             value={work.title}
                             onChange={(e) => {
-                              const newArr = [...store.works];
-                              newArr[wIdx] = { ...newArr[wIdx], title: e.target.value };
-                              setStore((prev) => ({ ...prev, works: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.works];
+                                newArr[wIdx] = { ...newArr[wIdx], title: val };
+                                return { ...prev, works: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white font-bold"
                           />
@@ -3682,9 +3535,12 @@ export default function App() {
                             type="text"
                             value={work.category}
                             onChange={(e) => {
-                              const newArr = [...store.works];
-                              newArr[wIdx] = { ...newArr[wIdx], category: e.target.value };
-                              setStore((prev) => ({ ...prev, works: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.works];
+                                newArr[wIdx] = { ...newArr[wIdx], category: val };
+                                return { ...prev, works: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -3697,9 +3553,12 @@ export default function App() {
                           type="text"
                           value={work.schedule}
                           onChange={(e) => {
-                            const newArr = [...store.works];
-                            newArr[wIdx] = { ...newArr[wIdx], schedule: e.target.value };
-                            setStore((prev) => ({ ...prev, works: newArr }));
+                            const val = e.target.value;
+                            updateStore((prev) => {
+                               const newArr = [...prev.works];
+                               newArr[wIdx] = { ...newArr[wIdx], schedule: val };
+                               return { ...prev, works: newArr };
+                            });
                           }}
                           className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                         />
@@ -3711,9 +3570,12 @@ export default function App() {
                           rows={3}
                           value={work.description}
                           onChange={(e) => {
-                            const newArr = [...store.works];
-                            newArr[wIdx] = { ...newArr[wIdx], description: e.target.value };
-                            setStore((prev) => ({ ...prev, works: newArr }));
+                            const val = e.target.value;
+                            updateStore((prev) => {
+                              const newArr = [...prev.works];
+                              newArr[wIdx] = { ...newArr[wIdx], description: val };
+                              return { ...prev, works: newArr };
+                            });
                           }}
                           className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                         />
@@ -3726,14 +3588,22 @@ export default function App() {
                         </label>
                         <div className="flex flex-wrap items-center gap-3">
                           {work.images.map((img, imgIdx) => (
-                            <div key={imgIdx} className="relative w-24 h-16 rounded-xl overflow-hidden border border-white/15">
+                            <div
+                              key={imgIdx}
+                              className="relative w-24 h-16 rounded-xl overflow-hidden border border-white/15"
+                            >
                               <img src={img} alt="Thumb" className="w-full h-full object-cover" />
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const newArr = [...store.works];
-                                  newArr[wIdx].images = newArr[wIdx].images.filter((_, i) => i !== imgIdx);
-                                  setStore((prev) => ({ ...prev, works: newArr }));
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.works];
+                                    newArr[wIdx] = {
+                                      ...newArr[wIdx],
+                                      images: newArr[wIdx].images.filter((_, i) => i !== imgIdx)
+                                    };
+                                    return { ...prev, works: newArr };
+                                  });
                                 }}
                                 className="absolute top-1 right-1 bg-black/70 text-rose-400 rounded-full p-0.5"
                               >
@@ -3752,9 +3622,14 @@ export default function App() {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
                                 const comp = await compressImageFile(file, 1000, 0.75);
-                                const newArr = [...store.works];
-                                newArr[wIdx].images = [...newArr[wIdx].images, comp];
-                                setStore((prev) => ({ ...prev, works: newArr }));
+                                updateStore((prev) => {
+                                  const newArr = [...prev.works];
+                                  newArr[wIdx] = {
+                                    ...newArr[wIdx],
+                                    images: [...newArr[wIdx].images, comp]
+                                  };
+                                  return { ...prev, works: newArr };
+                                });
                               }}
                               className="hidden"
                             />
@@ -3784,7 +3659,8 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-[#cbd5e1]">
-                    Upload your official Research Proposal PDF from your device. It is stored inside browser IndexedDB and linked to "Download Proposal (PDF)" and "Read Online".
+                    Upload your official Research Proposal PDF from your device. It is stored inside
+                    browser IndexedDB and linked to "Download Proposal (PDF)" and "Read Online".
                   </p>
 
                   <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -3844,26 +3720,30 @@ export default function App() {
                       <input
                         type="text"
                         value={store.research.title}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            research: { ...prev.research, title: e.target.value }
-                          }))
-                        }
+                            research: { ...prev.research, title: val }
+                          }));
+                        }}
                         className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white font-bold"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-[#cbd5e1] block mb-1">Lead Authors &amp; Credits</label>
+                      <label className="text-xs text-[#cbd5e1] block mb-1">
+                        Lead Authors &amp; Credits
+                      </label>
                       <input
                         type="text"
                         value={store.research.authors}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            research: { ...prev.research, authors: e.target.value }
-                          }))
-                        }
+                            research: { ...prev.research, authors: val }
+                          }));
+                        }}
                         className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                       />
                     </div>
@@ -3872,12 +3752,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.research.institution}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            research: { ...prev.research, institution: e.target.value }
-                          }))
-                        }
+                            research: { ...prev.research, institution: val }
+                          }));
+                        }}
                         className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                       />
                     </div>
@@ -3886,12 +3767,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.research.category}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            research: { ...prev.research, category: e.target.value }
-                          }))
-                        }
+                            research: { ...prev.research, category: val }
+                          }));
+                        }}
                         className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                       />
                     </div>
@@ -3900,12 +3782,13 @@ export default function App() {
                       <input
                         type="text"
                         value={store.research.year}
-                        onChange={(e) =>
-                          setStore((prev) => ({
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStore((prev) => ({
                             ...prev,
-                            research: { ...prev.research, year: e.target.value }
-                          }))
-                        }
+                            research: { ...prev.research, year: val }
+                          }));
+                        }}
                         className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                       />
                     </div>
@@ -3916,12 +3799,13 @@ export default function App() {
                     <textarea
                       rows={3}
                       value={store.research.abstract}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          research: { ...prev.research, abstract: e.target.value }
-                        }))
-                      }
+                          research: { ...prev.research, abstract: val }
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                     />
                   </div>
@@ -3931,12 +3815,13 @@ export default function App() {
                     <textarea
                       rows={3}
                       value={store.research.methodology}
-                      onChange={(e) =>
-                        setStore((prev) => ({
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateStore((prev) => ({
                           ...prev,
-                          research: { ...prev.research, methodology: e.target.value }
-                        }))
-                      }
+                          research: { ...prev.research, methodology: val }
+                        }));
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                     />
                   </div>
@@ -3953,22 +3838,27 @@ export default function App() {
                             type="text"
                             value={finding}
                             onChange={(e) => {
-                              const newFindings = [...store.research.findings];
-                              newFindings[fIdx] = e.target.value;
-                              setStore((prev) => ({
-                                ...prev,
-                                research: { ...prev.research, findings: newFindings }
-                              }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newFindings = [...prev.research.findings];
+                                newFindings[fIdx] = val;
+                                return {
+                                  ...prev,
+                                  research: { ...prev.research, findings: newFindings }
+                                };
+                              });
                             }}
                             className="flex-1 px-3 py-1.5 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
                           <button
                             type="button"
                             onClick={() => {
-                              const newFindings = store.research.findings.filter((_, i) => i !== fIdx);
-                              setStore((prev) => ({
+                              updateStore((prev) => ({
                                 ...prev,
-                                research: { ...prev.research, findings: newFindings }
+                                research: {
+                                  ...prev.research,
+                                  findings: prev.research.findings.filter((_, i) => i !== fIdx)
+                                }
                               }));
                             }}
                             className="text-rose-400 p-1"
@@ -3981,7 +3871,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
-                        setStore((prev) => ({
+                        updateStore((prev) => ({
                           ...prev,
                           research: {
                             ...prev.research,
@@ -4013,13 +3903,16 @@ export default function App() {
                     { key: 'threats', label: 'Threats (Rose)', color: 'text-rose-400' }
                   ] as const
                 ).map(({ key, label, color }) => (
-                  <div key={key} className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-3">
+                  <div
+                    key={key}
+                    className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-3"
+                  >
                     <div className="flex items-center justify-between">
                       <h4 className={`text-sm font-bold ${color}`}>{label}</h4>
                       <button
                         type="button"
                         onClick={() => {
-                          setStore((prev) => ({
+                          updateStore((prev) => ({
                             ...prev,
                             swot: {
                               ...prev.swot,
@@ -4040,22 +3933,27 @@ export default function App() {
                             type="text"
                             value={item}
                             onChange={(e) => {
-                              const newArr = [...store.swot[key]];
-                              newArr[itemIdx] = e.target.value;
-                              setStore((prev) => ({
-                                ...prev,
-                                swot: { ...prev.swot, [key]: newArr }
-                              }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.swot[key]];
+                                newArr[itemIdx] = val;
+                                return {
+                                  ...prev,
+                                  swot: { ...prev.swot, [key]: newArr }
+                                };
+                              });
                             }}
                             className="flex-1 px-3 py-1.5 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
                           <button
                             type="button"
                             onClick={() => {
-                              const newArr = store.swot[key].filter((_, i) => i !== itemIdx);
-                              setStore((prev) => ({
+                              updateStore((prev) => ({
                                 ...prev,
-                                swot: { ...prev.swot, [key]: newArr }
+                                swot: {
+                                  ...prev.swot,
+                                  [key]: prev.swot[key].filter((_, i) => i !== itemIdx)
+                                }
                               }));
                             }}
                             className="text-rose-400 p-1"
@@ -4092,7 +3990,7 @@ export default function App() {
                         fileName: 'Lesson_Plan_Blueprint.pdf',
                         fileSize: 'PDF • 1.2 MB'
                       };
-                      setStore((prev) => ({
+                      updateStore((prev) => ({
                         ...prev,
                         artifacts: [newArt, ...prev.artifacts]
                       }));
@@ -4106,13 +4004,16 @@ export default function App() {
 
                 <div className="space-y-6">
                   {store.artifacts.map((art, aIdx) => (
-                    <div key={art.id} className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4">
+                    <div
+                      key={art.id}
+                      className="bg-[#262135] border border-white/10 rounded-3xl p-6 space-y-4"
+                    >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-[#f472b6]">Artifact #{aIdx + 1}</span>
                         <button
                           type="button"
                           onClick={() => {
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               artifacts: prev.artifacts.filter((a) => a.id !== art.id)
                             }));
@@ -4131,9 +4032,12 @@ export default function App() {
                             type="text"
                             value={art.title}
                             onChange={(e) => {
-                              const newArr = [...store.artifacts];
-                              newArr[aIdx] = { ...newArr[aIdx], title: e.target.value };
-                              setStore((prev) => ({ ...prev, artifacts: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.artifacts];
+                                newArr[aIdx] = { ...newArr[aIdx], title: val };
+                                return { ...prev, artifacts: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white font-bold"
                           />
@@ -4144,9 +4048,12 @@ export default function App() {
                             type="text"
                             value={art.category}
                             onChange={(e) => {
-                              const newArr = [...store.artifacts];
-                              newArr[aIdx] = { ...newArr[aIdx], category: e.target.value };
-                              setStore((prev) => ({ ...prev, artifacts: newArr }));
+                              const val = e.target.value;
+                              updateStore((prev) => {
+                                const newArr = [...prev.artifacts];
+                                newArr[aIdx] = { ...newArr[aIdx], category: val };
+                                return { ...prev, artifacts: newArr };
+                              });
                             }}
                             className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                           />
@@ -4159,9 +4066,12 @@ export default function App() {
                           rows={2}
                           value={art.description}
                           onChange={(e) => {
-                            const newArr = [...store.artifacts];
-                            newArr[aIdx] = { ...newArr[aIdx], description: e.target.value };
-                            setStore((prev) => ({ ...prev, artifacts: newArr }));
+                            const val = e.target.value;
+                            updateStore((prev) => {
+                              const newArr = [...prev.artifacts];
+                              newArr[aIdx] = { ...newArr[aIdx], description: val };
+                              return { ...prev, artifacts: newArr };
+                            });
                           }}
                           className="w-full px-3 py-2 rounded-xl bg-[#1a1625] border border-white/10 text-xs text-white"
                         />
@@ -4181,13 +4091,15 @@ export default function App() {
                               if (!file) return;
                               const dataUrl = await readFileAsDataUrl(file);
                               await storePdfToDB(art.pdfKey, dataUrl, file.name);
-                              const newArr = [...store.artifacts];
-                              newArr[aIdx] = {
-                                ...newArr[aIdx],
-                                fileName: file.name,
-                                fileSize: `PDF • ${(file.size / (1024 * 1024)).toFixed(1)} MB`
-                              };
-                              setStore((prev) => ({ ...prev, artifacts: newArr }));
+                              updateStore((prev) => {
+                                const newArr = [...prev.artifacts];
+                                newArr[aIdx] = {
+                                  ...newArr[aIdx],
+                                  fileName: file.name,
+                                  fileSize: `PDF • ${(file.size / (1024 * 1024)).toFixed(1)} MB`
+                                };
+                                return { ...prev, artifacts: newArr };
+                              });
                               triggerToast(`Uploaded ${file.name} for ${art.title}`);
                             }}
                             className="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6]"
@@ -4209,7 +4121,11 @@ export default function App() {
                         <label className="text-xs text-[#cbd5e1] block mb-1">Preview Image</label>
                         <div className="flex items-center gap-4">
                           <div className="w-24 h-16 rounded-xl overflow-hidden bg-black/40 border border-white/10">
-                            <img src={art.previewImage} alt="Thumb" className="w-full h-full object-cover" />
+                            <img
+                              src={art.previewImage}
+                              alt="Thumb"
+                              className="w-full h-full object-cover"
+                            />
                           </div>
                           <input
                             type="file"
@@ -4218,9 +4134,11 @@ export default function App() {
                               const file = e.target.files?.[0];
                               if (!file) return;
                               const comp = await compressImageFile(file, 800, 0.75);
-                              const newArr = [...store.artifacts];
-                              newArr[aIdx] = { ...newArr[aIdx], previewImage: comp };
-                              setStore((prev) => ({ ...prev, artifacts: newArr }));
+                              updateStore((prev) => {
+                                const newArr = [...prev.artifacts];
+                                newArr[aIdx] = { ...newArr[aIdx], previewImage: comp };
+                                return { ...prev, artifacts: newArr };
+                              });
                             }}
                             className="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-white/10 file:text-white"
                           />
@@ -4251,7 +4169,7 @@ export default function App() {
                         approved: true,
                         date: new Date().toISOString().split('T')[0]
                       };
-                      setStore((prev) => ({
+                      updateStore((prev) => ({
                         ...prev,
                         reviews: [newRev, ...prev.reviews]
                       }));
@@ -4282,7 +4200,9 @@ export default function App() {
                             {rev.approved ? 'Live on Site' : 'Pending Verification'}
                           </span>
                         </div>
-                        <p className="text-xs text-[#94a3b8]">{rev.role} • {rev.rating} Stars</p>
+                        <p className="text-xs text-[#94a3b8]">
+                          {rev.role} • {rev.rating} Stars
+                        </p>
                         <p className="text-xs text-[#cbd5e1] italic">"{rev.text}"</p>
                       </div>
 
@@ -4290,14 +4210,16 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               reviews: prev.reviews.map((r) =>
                                 r.id === rev.id ? { ...r, approved: !r.approved } : r
                               )
                             }));
                             triggerToast(
-                              rev.approved ? 'Review moved to pending' : 'Review approved and published'
+                              rev.approved
+                                ? 'Review moved to pending'
+                                : 'Review approved and published'
                             );
                           }}
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
@@ -4312,7 +4234,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => {
-                            setStore((prev) => ({
+                            updateStore((prev) => ({
                               ...prev,
                               reviews: prev.reviews.filter((r) => r.id !== rev.id)
                             }));
@@ -4389,7 +4311,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                setStore((prev) => ({
+                                updateStore((prev) => ({
                                   ...prev,
                                   messages: prev.messages.map((m) =>
                                     m.id === msg.id ? { ...m, read: !m.read } : m
@@ -4404,7 +4326,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                setStore((prev) => ({
+                                updateStore((prev) => ({
                                   ...prev,
                                   messages: prev.messages.filter((m) => m.id !== msg.id)
                                 }));
@@ -4435,7 +4357,8 @@ export default function App() {
                     <span>Change Admin Security PIN</span>
                   </h3>
                   <p className="text-xs text-[#cbd5e1]">
-                    Current Security PIN: <code className="text-[#f472b6] font-mono font-bold">{store.adminPin}</code>
+                    Current Security PIN:{' '}
+                    <code className="text-[#f472b6] font-mono font-bold">{store.adminPin}</code>
                   </p>
 
                   <div className="space-y-3">
@@ -4471,7 +4394,7 @@ export default function App() {
                           triggerToast('PINs do not match', 'error');
                           return;
                         }
-                        setStore((prev) => ({ ...prev, adminPin: newAdminPin }));
+                        updateStore((prev) => ({ ...prev, adminPin: newAdminPin }));
                         setNewAdminPin('');
                         setNewAdminPinConfirm('');
                         triggerToast('Admin Security PIN updated successfully!');
@@ -4483,34 +4406,23 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Backup & Restore Card */}
+                {/* Backup & Reset Studio */}
                 <div className="bg-[#262135] border border-white/10 rounded-3xl p-6 sm:p-8 space-y-5">
                   <h3 className="text-lg font-bold text-white">Backup &amp; Reset Studio</h3>
                   <p className="text-xs text-[#cbd5e1] leading-relaxed">
-                    Export your complete educator portfolio data as a portable JSON file, restore from a previous JSON backup, or reset to original factory demo data.
+                    Export your complete educator portfolio (including all text, image galleries,
+                    and device-uploaded PDFs from IndexedDB) as a single portable JSON file, restore
+                    from backup, or reset to original factory demo data.
                   </p>
 
                   <div className="space-y-3">
                     <button
                       type="button"
-                      onClick={() => {
-                        const blob = new Blob([JSON.stringify(store, null, 2)], {
-                          type: 'application/json'
-                        });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `saduni_portfolio_backup_${new Date().toISOString().split('T')[0]}.json`;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        URL.revokeObjectURL(url);
-                        triggerToast('Portfolio JSON backup downloaded');
-                      }}
+                      onClick={handleExportFullBackup}
                       className="w-full py-3 px-4 rounded-xl bg-[#1a1625] hover:bg-[#f472b6]/20 border border-white/10 hover:border-[#f472b6] text-xs sm:text-sm font-semibold text-white flex items-center justify-center gap-2 transition"
                     >
                       <Download className="w-4 h-4 text-[#f472b6]" />
-                      <span>Export Portfolio JSON Backup</span>
+                      <span>Export Portfolio JSON Backup (Content + PDFs)</span>
                     </button>
 
                     <button
@@ -4525,26 +4437,7 @@ export default function App() {
                       ref={fileImportRef}
                       type="file"
                       accept=".json,application/json"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (ev) => {
-                          try {
-                            const parsed = JSON.parse(ev.target?.result as string);
-                            if (parsed && parsed.profile) {
-                              setStore(parsed);
-                              triggerToast('Portfolio backup restored successfully!');
-                            } else {
-                              triggerToast('Invalid backup JSON structure', 'error');
-                            }
-                          } catch {
-                            triggerToast('Failed to parse JSON file', 'error');
-                          }
-                        };
-                        reader.readAsText(file);
-                        e.target.value = '';
-                      }}
+                      onChange={handleImportFullBackup}
                       className="hidden"
                     />
 
@@ -4555,11 +4448,10 @@ export default function App() {
                           setConfirmDialog({
                             title: 'Reset to Factory Demo Data?',
                             message:
-                              'This will reset all educator profile info, teaching philosophy, experience, classes, research, reviews, and reset Admin PIN to 1234.',
+                              'This will reset all educator profile info, teaching philosophy, experience, classes, research, reviews, and reset Admin PIN to 1234. All custom modifications will be replaced with demo defaults.',
                             confirmLabel: 'Reset Everything',
                             onConfirm: () => {
-                              setStore(DEFAULT_DATA);
-                              localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_DATA));
+                              replaceStore(DEFAULT_DATA);
                               setConfirmDialog(null);
                               triggerToast('Restored default Educator portfolio data');
                             }
