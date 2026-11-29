@@ -1,12 +1,12 @@
 -- ==============================================================================
 -- SADUNI RANASINGHE EDUCATOR PORTFOLIO: SUPABASE CLOUD DATABASE MIGRATION
--- Single source of truth for portfolio content, auth, and media storage
+-- Clean PostgreSQL Schema with Inline RLS and Seed Data
 -- ==============================================================================
 
 -- 1. EXTENSIONS
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 2. DROP TABLES IF RE-RUNNING (CASCADE)
+-- 2. DROP EXISTING TABLES FOR CLEAN RUN
 DROP TABLE IF EXISTS messages CASCADE;
 DROP TABLE IF EXISTS reviews CASCADE;
 DROP TABLE IF EXISTS artifacts CASCADE;
@@ -20,7 +20,7 @@ DROP TABLE IF EXISTS philosophy CASCADE;
 DROP TABLE IF EXISTS profile CASCADE;
 
 -- ==============================================================================
--- 3. SCHEMA CREATION
+-- 3. TABLES WITH IMMEDIATE ROW LEVEL SECURITY (RLS)
 -- ==============================================================================
 
 -- PROFILE (Single Row: id = 1)
@@ -44,6 +44,7 @@ CREATE TABLE profile (
   cv_pdf_url text DEFAULT '',
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE profile ENABLE ROW LEVEL SECURITY;
 
 -- PHILOSOPHY (Single Row: id = 1)
 CREATE TABLE philosophy (
@@ -55,8 +56,9 @@ CREATE TABLE philosophy (
   approach text DEFAULT '',
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE philosophy ENABLE ROW LEVEL SECURITY;
 
--- PILLARS (Ordered items)
+-- PILLARS
 CREATE TABLE pillars (
   id text PRIMARY KEY,
   title text NOT NULL,
@@ -65,6 +67,7 @@ CREATE TABLE pillars (
   display_order integer DEFAULT 0,
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE pillars ENABLE ROW LEVEL SECURITY;
 
 -- PHILOSOPHY PHOTOS
 CREATE TABLE philosophy_photos (
@@ -73,6 +76,7 @@ CREATE TABLE philosophy_photos (
   display_order integer DEFAULT 0,
   created_at timestamptz DEFAULT now()
 );
+ALTER TABLE philosophy_photos ENABLE ROW LEVEL SECURITY;
 
 -- ACADEMIC & PROFESSIONAL EXPERIENCE
 CREATE TABLE experience (
@@ -86,6 +90,7 @@ CREATE TABLE experience (
   display_order integer DEFAULT 0,
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE experience ENABLE ROW LEVEL SECURITY;
 
 -- CLASSES & WORK OFFERINGS
 CREATE TABLE classes (
@@ -98,6 +103,7 @@ CREATE TABLE classes (
   display_order integer DEFAULT 0,
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE classes ENABLE ROW LEVEL SECURITY;
 
 -- RESEARCH PROPOSAL (Single Row: id = 1)
 CREATE TABLE research (
@@ -114,6 +120,7 @@ CREATE TABLE research (
   pdf_url text DEFAULT '',
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE research ENABLE ROW LEVEL SECURITY;
 
 -- SWOT ANALYSIS MATRIX
 CREATE TABLE swot (
@@ -123,6 +130,7 @@ CREATE TABLE swot (
   display_order integer DEFAULT 0,
   created_at timestamptz DEFAULT now()
 );
+ALTER TABLE swot ENABLE ROW LEVEL SECURITY;
 
 -- PEDAGOGICAL ARTIFACTS
 CREATE TABLE artifacts (
@@ -137,6 +145,7 @@ CREATE TABLE artifacts (
   display_order integer DEFAULT 0,
   updated_at timestamptz DEFAULT now()
 );
+ALTER TABLE artifacts ENABLE ROW LEVEL SECURITY;
 
 -- STUDENT REVIEWS & TESTIMONIALS
 CREATE TABLE reviews (
@@ -148,6 +157,7 @@ CREATE TABLE reviews (
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved')),
   created_at timestamptz DEFAULT now()
 );
+ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
 
 -- CONTACT & INBOX INQUIRIES
 CREATE TABLE messages (
@@ -159,24 +169,13 @@ CREATE TABLE messages (
   is_read boolean DEFAULT false,
   created_at timestamptz DEFAULT now()
 );
-
--- ==============================================================================
--- 4. ROW LEVEL SECURITY (RLS) POLICIES
--- ==============================================================================
-
-ALTER TABLE profile ENABLE ROW LEVEL SECURITY;
-ALTER TABLE philosophy ENABLE ROW LEVEL SECURITY;
-ALTER TABLE pillars ENABLE ROW LEVEL SECURITY;
-ALTER TABLE philosophy_photos ENABLE ROW LEVEL SECURITY;
-ALTER TABLE experience ENABLE ROW LEVEL SECURITY;
-ALTER TABLE classes ENABLE ROW LEVEL SECURITY;
-ALTER TABLE research ENABLE ROW LEVEL SECURITY;
-ALTER TABLE swot ENABLE ROW LEVEL SECURITY;
-ALTER TABLE artifacts ENABLE ROW LEVEL SECURITY;
-ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 
--- PUBLIC READ ACCESS FOR PUBLIC SECTIONS (anon + authenticated)
+-- ==============================================================================
+-- 4. ROW LEVEL SECURITY POLICIES
+-- ==============================================================================
+
+-- PUBLIC READ ACCESS FOR CONTENT
 CREATE POLICY "Public Read Profile" ON profile FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "Public Read Philosophy" ON philosophy FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "Public Read Pillars" ON pillars FOR SELECT TO anon, authenticated USING (true);
@@ -187,14 +186,14 @@ CREATE POLICY "Public Read Research" ON research FOR SELECT TO anon, authenticat
 CREATE POLICY "Public Read SWOT" ON swot FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "Public Read Artifacts" ON artifacts FOR SELECT TO anon, authenticated USING (true);
 
--- REVIEWS READ ACCESS: Public can only see APPROVED reviews; Admin can see ALL
+-- REVIEWS: Public can only see APPROVED reviews; Admin can see ALL
 CREATE POLICY "Public Read Approved Reviews" ON reviews FOR SELECT TO anon USING (status = 'approved');
 CREATE POLICY "Admin Read All Reviews" ON reviews FOR SELECT TO authenticated USING (auth.role() = 'authenticated');
 
--- MESSAGES READ ACCESS: Only authenticated Admin can view messages
+-- MESSAGES: Only Admin can read messages
 CREATE POLICY "Admin Read Messages" ON messages FOR SELECT TO authenticated USING (auth.role() = 'authenticated');
 
--- ADMIN WRITE ACCESS FOR ALL CONTENT TABLES
+-- ADMIN WRITE ACCESS
 CREATE POLICY "Admin Insert Profile" ON profile FOR INSERT TO authenticated WITH CHECK (auth.role() = 'authenticated');
 CREATE POLICY "Admin Update Profile" ON profile FOR UPDATE TO authenticated USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
 CREATE POLICY "Admin Delete Profile" ON profile FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
@@ -238,22 +237,18 @@ CREATE POLICY "Admin Update Messages" ON messages FOR UPDATE TO authenticated US
 CREATE POLICY "Admin Delete Messages" ON messages FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
 
 -- ==============================================================================
--- 5. SPAM PROTECTION & VALIDATION TRIGGERS FOR PUBLIC INSERTS
+-- 5. VALIDATION & ANTI-SPAM TRIGGERS
 -- ==============================================================================
 
--- REVIEWS INSERT POLICY & TRIGGER:
--- Anon can submit reviews, but unauthenticated submissions are forced to 'pending'.
 CREATE POLICY "Allow Insert Reviews" ON reviews FOR INSERT TO anon, authenticated WITH CHECK (true);
 
 CREATE OR REPLACE FUNCTION trg_fn_validate_and_protect_review()
 RETURNS TRIGGER AS $$
 BEGIN
-  -- Force pending for unauthenticated inserts
   IF auth.role() IS DISTINCT FROM 'authenticated' THEN
     NEW.status := 'pending';
   END IF;
 
-  -- Validation
   NEW.name := trim(NEW.name);
   NEW.text := trim(NEW.text);
   IF length(NEW.name) < 2 OR length(NEW.name) > 100 THEN
@@ -275,8 +270,6 @@ BEFORE INSERT ON reviews
 FOR EACH ROW
 EXECUTE FUNCTION trg_fn_validate_and_protect_review();
 
--- MESSAGES INSERT POLICY & TRIGGER:
--- Anon can submit contact messages, forced is_read = false with phone & text validation
 CREATE POLICY "Allow Insert Messages" ON messages FOR INSERT TO anon, authenticated WITH CHECK (true);
 
 CREATE OR REPLACE FUNCTION trg_fn_validate_contact_message()
@@ -292,14 +285,11 @@ BEGIN
   IF length(NEW.message) < 5 OR length(NEW.message) > 3000 THEN
     RAISE EXCEPTION 'Message must be between 5 and 3000 characters.';
   END IF;
-  -- Phone format check: at least 9 valid phone characters
   IF NEW.phone !~ '^[0-9+() -]{9,25}$' THEN
     RAISE EXCEPTION 'Phone number must contain at least 9 valid digits.';
   END IF;
 
-  -- Ensure new contact messages start as unread
   NEW.is_read := false;
-
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
@@ -313,7 +303,6 @@ EXECUTE FUNCTION trg_fn_validate_contact_message();
 -- 6. STORAGE BUCKETS & STORAGE POLICIES
 -- ==============================================================================
 
--- Create public storage buckets if they do not exist
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES 
   ('portfolio-images', 'portfolio-images', true, 5242880, ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
@@ -323,7 +312,6 @@ ON CONFLICT (id) DO UPDATE SET
   file_size_limit = EXCLUDED.file_size_limit,
   allowed_mime_types = EXCLUDED.allowed_mime_types;
 
--- Storage RLS: Public Read
 DROP POLICY IF EXISTS "Public Read Portfolio Images" ON storage.objects;
 CREATE POLICY "Public Read Portfolio Images" ON storage.objects
 FOR SELECT USING (bucket_id = 'portfolio-images');
@@ -332,7 +320,6 @@ DROP POLICY IF EXISTS "Public Read Portfolio PDFs" ON storage.objects;
 CREATE POLICY "Public Read Portfolio PDFs" ON storage.objects
 FOR SELECT USING (bucket_id = 'portfolio-pdfs');
 
--- Storage RLS: Admin Write (Insert, Update, Delete)
 DROP POLICY IF EXISTS "Admin Upload Portfolio Images" ON storage.objects;
 CREATE POLICY "Admin Upload Portfolio Images" ON storage.objects
 FOR INSERT TO authenticated WITH CHECK (bucket_id = 'portfolio-images' AND auth.role() = 'authenticated');
@@ -358,10 +345,9 @@ CREATE POLICY "Admin Delete Portfolio PDFs" ON storage.objects
 FOR DELETE TO authenticated USING (bucket_id = 'portfolio-pdfs' AND auth.role() = 'authenticated');
 
 -- ==============================================================================
--- 7. SEED DATA (INITIAL DEMO STATE)
+-- 7. SEED DATA
 -- ==============================================================================
 
--- PROFILE
 INSERT INTO profile (
   id, name, tagline, roles, hero_bio, about_bio, location, phone_display,
   whatsapp_number, email, portrait_url, portrait_shape, portrait_zoom, portrait_offset_y,
@@ -412,7 +398,6 @@ INSERT INTO profile (
   stats = EXCLUDED.stats,
   socials = EXCLUDED.socials;
 
--- PHILOSOPHY
 INSERT INTO philosophy (
   id, title, subtitle, quote, quote_author, approach
 ) VALUES (
@@ -429,7 +414,6 @@ INSERT INTO philosophy (
   quote_author = EXCLUDED.quote_author,
   approach = EXCLUDED.approach;
 
--- PILLARS
 INSERT INTO pillars (id, title, description, icon_name, display_order) VALUES
 ('p1', 'Conceptual Clarity & Active Inquiry', 'Deconstructing abstract theoretical concepts into visual, logical schemas that encourage interactive questioning and deep retention.', 'BookOpen', 1),
 ('p2', 'Personalized Diagnostic Paper Clinics', 'Continuous unit assessments with line-by-line marking feedback against official marking rubrics to eliminate repetitive errors.', 'Target', 2),
@@ -440,14 +424,12 @@ ON CONFLICT (id) DO UPDATE SET
   icon_name = EXCLUDED.icon_name,
   display_order = EXCLUDED.display_order;
 
--- PHILOSOPHY PHOTOS
 INSERT INTO philosophy_photos (id, url, display_order) VALUES
 ('ph1', 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1200&q=80', 1),
 ('ph2', 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1200&q=80', 2),
 ('ph3', 'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&q=80', 3)
 ON CONFLICT (id) DO NOTHING;
 
--- EXPERIENCE
 INSERT INTO experience (id, role, institution, period, location, bullets, images, display_order) VALUES
 (
   'exp1',
@@ -506,7 +488,6 @@ ON CONFLICT (id) DO UPDATE SET
   images = EXCLUDED.images,
   display_order = EXCLUDED.display_order;
 
--- CLASSES & WORK OFFERINGS
 INSERT INTO classes (id, title, category, schedule, description, images, display_order) VALUES
 (
   'w1',
@@ -565,7 +546,6 @@ ON CONFLICT (id) DO UPDATE SET
   images = EXCLUDED.images,
   display_order = EXCLUDED.display_order;
 
--- RESEARCH PROPOSAL
 INSERT INTO research (
   id, title, authors, institution, category, year, file_size, abstract, methodology, findings, pdf_url
 ) VALUES (
@@ -596,7 +576,6 @@ INSERT INTO research (
   methodology = EXCLUDED.methodology,
   findings = EXCLUDED.findings;
 
--- SWOT ANALYSIS
 INSERT INTO swot (id, quadrant, text, display_order) VALUES
 ('s1', 'strengths', '10+ years of proven academic excellence with consistent islandwide top rankers', 1),
 ('s2', 'strengths', 'Proprietary structured study packs, past paper matrices, and visual mind maps', 2),
@@ -617,7 +596,6 @@ INSERT INTO swot (id, quadrant, text, display_order) VALUES
 ('t3', 'threats', 'Proliferation of unverified, low-quality commercial revision content across social media', 3)
 ON CONFLICT (id) DO NOTHING;
 
--- ARTIFACTS
 INSERT INTO artifacts (id, title, category, description, preview_image_url, pdf_url, file_name, file_size, display_order) VALUES
 (
   'art1',
@@ -661,7 +639,6 @@ ON CONFLICT (id) DO UPDATE SET
   file_size = EXCLUDED.file_size,
   display_order = EXCLUDED.display_order;
 
--- REVIEWS (Default approved reviews)
 INSERT INTO reviews (id, name, role, rating, text, status, created_at) VALUES
 (
   'r1',
@@ -692,7 +669,6 @@ INSERT INTO reviews (id, name, role, rating, text, status, created_at) VALUES
 )
 ON CONFLICT (id) DO NOTHING;
 
--- MESSAGES (Default sample inquiry)
 INSERT INTO messages (id, name, phone, subject, message, is_read, created_at) VALUES
 (
   'm1',
