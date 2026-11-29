@@ -86,41 +86,106 @@ The site will immediately launch at **[http://localhost:5173](http://localhost:5
 
 ---
 
-## 🔐 Hidden Admin CRUD Dashboard (10 Tabs)
+## 🔐 Hidden Admin Studio (10 Tabs & Supabase Auth)
 - **Access Routes**: Accessible only via:
-  - Direct URL: `http://localhost:5173/#admin` or `http://localhost:5173/admin`
+  - Direct URL: `/#admin` or `/admin`
   - Keyboard Shortcut: `Ctrl + Shift + A`
   - Secret double-click on the footer copyright text.
   - **NO visible admin button in public view**.
-- **Security**: PIN-code lock modal (Default PIN: **`1234`**, configurable in Settings).
+- **Security**: Supabase Auth (Email + Password). Writes are enforced at the database level by Postgres Row Level Security (RLS).
 - **10 Full Real-Time CRUD Tabs**:
-  1. **Profile & CV**: Portrait uploader with zoom & offset sliders, typewriter roles, bio, 4 key stats counters, contact info, social links with `Test Link ↗`, and **Device CV PDF Manager** (upload official CV PDF into IndexedDB).
-  2. **Philosophy**: Title, subtitle, quote, quote author, pedagogical approach, 3 pillars, and 2-3 carousel photo manager.
+  1. **Profile & CV**: Portrait uploader (auto-compressed & stored in Supabase Storage), typewriter roles, bio, 4 key stats counters, contact info, social links with `Test Link ↗`, and **Curriculum Vitae PDF Manager** (uploads directly to Supabase Storage `portfolio-pdfs`).
+  2. **Philosophy**: Title, subtitle, quote, quote author, pedagogical approach, 3 pillars, and 2-3 carousel photo manager (stored in Supabase Storage).
   3. **Experience CRUD**: Add, edit, delete timeline appointments, institutions, periods, locations, bullet points, and event photos.
   4. **Classes & Works CRUD**: Add, edit, reorder (move up/down), delete class offerings, multi-image carousel photo uploader with auto-compression.
-  5. **Research Proposal Manager**: Proposal details, abstract, methodology, findings, and **Device Research Proposal PDF Manager** (IndexedDB).
+  5. **Research Proposal Manager**: Proposal details, abstract, methodology, findings, and **Research Proposal PDF Manager** (Supabase Storage).
   6. **SWOT Analysis Manager**: Add, edit, and delete individual points under Strengths, Weaknesses, Opportunities, and Threats.
-  7. **Pedagogical Artifacts CRUD**: Add, edit, delete teaching artifacts, preview image uploader, and **Device Lesson Plan PDF uploader**.
-  8. **Reviews Manager**: Approve/reject pending student reviews, delete reviews, add manual verified testimonials.
+  7. **Pedagogical Artifacts CRUD**: Add, edit, delete teaching artifacts, preview image uploader, and **Lesson Plan PDF uploader**.
+  8. **Reviews Manager**: Approve & Publish, Unpublish, or Delete student testimonials; add manual verified reviews.
   9. **Inbox & Inquiries**: View submitted contact messages, timestamp, validated phone, and 1-click **"Reply on WhatsApp"** button.
-  10. **Settings**: Change Admin Security PIN, Export Portfolio JSON Backup, Import JSON Backup, Reset to Factory Demo Data.
+  10. **Settings & Cloud Backup**:
+      - Change Admin Password (`supabase.auth.updateUser`).
+      - One-Time "Migrate Browser Data to Cloud" button.
+      - Export Portfolio JSON Backup (Content + Cloud URLs).
+      - Import Portfolio JSON Backup (Restores directly to Supabase).
+      - Reset to Default Demo Data (with confirmation).
+      - Logout of Admin Studio.
 
 ---
 
-## 📦 Device-Native IndexedDB PDF Storage & Resilient Persistence
-- Uses `portfolio_pdf_store` in IndexedDB.
-- Keys:
-  - `pdf_cv` for the Educator's official CV.
-  - `pdf_research` for the Research Proposal.
-  - `pdf_artifact_[id]` for each Pedagogical Artifact lesson plan.
-- Includes a client-side standard PDF 1.4 generator fallback so downloads and "Read Online" work immediately out of the box even before custom files are uploaded.
+## ☁️ Cloud Architecture & Supabase Setup Guide
 
-### 🛡️ Persistence Engine (`src/storage.ts`)
-- **Centralized Synchronous & Debounced Storage**: Any modification across all 10 Admin tabs triggers immediate, safe persistence with no lost edits on page reload or tab switch.
-- **Auto-Flush Lifecycle Hooks**: Registered `beforeunload` and `visibilitychange` listeners guarantee that pending edits are flushed synchronously to disk.
-- **Non-Destructive Initialization & Migration**: Versioned key `saduni_portfolio_data_v1` with automatic migration from legacy keys (`saduni_ranasinghe_portfolio_v2`, `saduni_ranasinghe_portfolio_v1`). Initial load strictly preserves existing saved user data and never overwrites it with demo data.
-- **Quota & Error Handling**: Comprehensive try/catch handling for `QuotaExceededError` with toast warnings and canvas image compression to ensure localStorage limits are never exceeded.
-- **Storage Durability**: Automatically requests persistent storage via `navigator.storage.persist()`.
-- **Live Save Feedback**: Visual "Saved ✓", "Saving...", or error toasts in the Admin header.
-- **Complete Backups**: The Export/Import JSON backup in Settings includes both all text/structured data AND all uploaded PDFs stored in IndexedDB.
-- **Proactive Backup Reminders**: Automatic modal prompt every 10 edits reminding the educator to download a local backup file.
+The portfolio uses **Supabase (Postgres + Auth + Storage)** as the single cloud source of truth, so changes made in the Admin Studio are immediately visible to all visitors on any device or browser.
+
+### Architecture Highlights
+- **Postgres Database**: 11 normalized tables (`profile`, `philosophy`, `pillars`, `philosophy_photos`, `experience`, `classes`, `research`, `swot`, `artifacts`, `reviews`, `messages`).
+- **Row Level Security (RLS)**:
+  - Public (`anon`) can view all public sections and **only approved** reviews (`status = 'approved'`).
+  - Public can submit reviews (a Postgres trigger forces `status = 'pending'`) and contact messages. Public cannot read messages or pending reviews.
+  - Only authenticated admin (`auth.role() = 'authenticated'`) can modify content and read inbox inquiries.
+- **Supabase Storage**:
+  - `portfolio-images`: Public read, authenticated admin write (canvas-compressed JPEGs).
+  - `portfolio-pdfs`: Public read, authenticated admin write (CV, research proposals, lesson plans).
+- **Spam Protection**: Hidden honeypot fields, length checks, rating ranges, 9+ digit phone validation, and client cooldown timers.
+- **Resilient Fallback**: If offline or before Supabase credentials are configured, the app runs in local offline cache mode using `localStorage` and `IndexedDB`.
+
+---
+
+### Step-by-Step Supabase Setup
+
+#### 1. Create a Supabase Project
+1. Go to [https://supabase.com](https://supabase.com) and sign in or create a free account.
+2. Click **New Project**, choose a project name (e.g. `saduni-portfolio`), set a secure database password, and choose your preferred region.
+
+#### 2. Run Database Migration & Seed Demo Data
+1. In your Supabase dashboard, click **SQL Editor** on the left menu.
+2. Click **New Query**.
+3. Copy the entire contents of [`supabase/migration.sql`](file:///c:/Users/amintha/Desktop/shivari%20akka/supabase/migration.sql) and paste it into the editor.
+4. Click **Run**. This will:
+   - Create all 11 tables with foreign keys and check constraints.
+   - Enable Row Level Security (RLS) on all tables with public read and admin write policies.
+   - Set up anti-spam triggers for review and contact message submissions.
+   - Create the `portfolio-images` and `portfolio-pdfs` storage buckets with public read policies.
+   - Seed all tables with Saduni Ranasinghe's complete initial demo data.
+
+#### 3. Create the Admin User in Supabase Auth
+1. In your Supabase dashboard, navigate to **Authentication** > **Users**.
+2. Click **Add User** > **Create User**.
+3. Enter your administrator email (e.g. `admin@saduniranasinghe.com`) and choose a strong password.
+4. Toggle **Auto Confirm User?** to **ON** so you can log in immediately without email confirmation.
+5. Click **Create User**.
+
+#### 4. Configure Environment Variables
+1. In your Supabase dashboard, go to **Project Settings** > **API**.
+2. Copy the **Project URL** and the **anon public API key**.
+3. Create a `.env` file in the project root (you can copy `.env.example`):
+   ```bash
+   cp .env.example .env
+   ```
+4. Fill in your credentials:
+   ```env
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
+   VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+   VITE_ADMIN_EMAIL=admin@saduniranasinghe.com
+   ```
+
+#### 5. Local Development
+Run the local dev server:
+```bash
+npm run dev
+# or double-click run.bat
+```
+Navigate to `http://localhost:5173`. Open Admin Studio with `Ctrl + Shift + A` and log in with your email and password.
+
+#### 6. Production Deployment (Vercel / Netlify / Cloudflare Pages)
+- **Vercel**:
+  1. Push your repository to GitHub.
+  2. Import the project in Vercel.
+  3. Under **Project Settings** > **Environment Variables**, add:
+     - `VITE_SUPABASE_URL`
+     - `VITE_SUPABASE_ANON_KEY`
+     - `VITE_ADMIN_EMAIL`
+  4. Deploy. The included `vercel.json` ensures direct `/admin` routes rewrite correctly to `index.html`.
+- **Netlify / Cloudflare Pages**:
+  1. Add the environment variables in site settings.
+  2. The included `public/_redirects` file (`/* /index.html 200`) provides seamless SPA client-side routing.

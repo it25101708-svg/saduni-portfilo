@@ -28,6 +28,7 @@ export interface ProfileData {
   portraitOffsetY: number;
   stats: StatItem[];
   socials: SocialLinks;
+  cvPdfUrl?: string;
 }
 
 export interface PillarItem {
@@ -76,6 +77,7 @@ export interface ResearchProposalData {
   abstract: string;
   methodology: string;
   findings: string[];
+  pdfUrl?: string;
 }
 
 export interface SwotData {
@@ -92,6 +94,7 @@ export interface ArtifactItem {
   description: string;
   previewImage: string;
   pdfKey: string;
+  pdfUrl?: string;
   fileName: string;
   fileSize: string;
 }
@@ -103,6 +106,7 @@ export interface ReviewItem {
   rating: number;
   text: string;
   approved: boolean;
+  status?: 'pending' | 'approved';
   date: string;
 }
 
@@ -117,7 +121,7 @@ export interface ContactMessage {
 }
 
 export interface PortfolioStore {
-  adminPin: string;
+  adminPin?: string;
   profile: ProfileData;
   philosophy: PhilosophyData;
   experiences: ExperienceItem[];

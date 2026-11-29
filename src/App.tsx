@@ -44,7 +44,10 @@ import {
   Compass,
   MoveUp,
   MoveDown,
-  Quote
+  Quote,
+  LogOut,
+  Cloud,
+  CloudOff
 } from 'lucide-react';
 import type {
   PortfolioStore,
@@ -67,11 +70,12 @@ import {
   getPdfFromDB,
   deletePdfFromDB,
   hasPdfInDB,
-  downloadPdfByKey,
-  openPdfByKeyInNewTab,
+  downloadPortfolioPdf,
+  openPortfolioPdfInNewTab,
   getAllPdfsFromDB,
   restoreAllPdfsToDB
 } from './pdfStore';
+import { submitPublicReview, submitContactMessage } from './lib/supabase';
 
 // ==========================================
 // INLINE SOCIAL SVG ICONS
@@ -229,7 +233,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 // ==========================================
 export default function App() {
   // ----------------------------------------
-  // Centralized Persistent Store Hook
+  // Centralized Persistent Store Hook (Supabase Cloud)
   // ----------------------------------------
   const {
     store,
@@ -239,7 +243,19 @@ export default function App() {
     lastSaveError,
     editCount,
     resetEditCount,
-    isStorageBlocked
+    isStorageBlocked,
+    isConfigured,
+    isDbConnected,
+    isLoading: isDbLoading,
+    session,
+    user,
+    isAuthenticated,
+    loginAdmin,
+    logoutAdmin,
+    changeAdminPassword,
+    uploadImage,
+    uploadPdf,
+    importFromBrowserToCloud
   } = usePersistentPortfolio();
 
   // ----------------------------------------
@@ -252,13 +268,17 @@ export default function App() {
   };
 
   // ----------------------------------------
-  // Hidden Admin Gate State
+  // Hidden Admin Gate State (Supabase Auth)
   // ----------------------------------------
-  const [showPinModal, setShowPinModal] = useState(false);
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
-  const [showPinChars, setShowPinChars] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [adminEmail, setAdminEmail] = useState(
+    (import.meta.env.VITE_ADMIN_EMAIL as string) || ''
+  );
+  const [adminPassword, setAdminPassword] = useState('');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [showPasswordChars, setShowPasswordChars] = useState(false);
 
   type AdminTab =
     | 'profile'
@@ -286,8 +306,11 @@ export default function App() {
         hash === '#/admin' ||
         search.includes('admin=true')
       ) {
-        if (!isAdminUnlocked) {
-          setShowPinModal(true);
+        if (isAuthenticated) {
+          setIsAdminOpen(true);
+          setShowAuthModal(false);
+        } else {
+          setShowAuthModal(true);
         }
       }
     };
@@ -299,7 +322,7 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault();
-        if (isAdminUnlocked) {
+        if (isAdminOpen) {
           exitAdminStudio();
         } else {
           openAdminStudio();
@@ -313,40 +336,60 @@ export default function App() {
       window.removeEventListener('popstate', checkUrlForAdmin);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isAdminUnlocked]);
+  }, [isAuthenticated, isAdminOpen, isConfigured]);
 
   const openAdminStudio = () => {
     window.history.pushState(null, '', '#admin');
-    if (!isAdminUnlocked) {
-      setShowPinModal(true);
+    if (isAuthenticated) {
+      setIsAdminOpen(true);
+      setShowAuthModal(false);
+    } else {
+      setShowAuthModal(true);
     }
   };
 
   const exitAdminStudio = () => {
-    setIsAdminUnlocked(false);
-    setShowPinModal(false);
-    setPinInput('');
-    setPinError(false);
+    setIsAdminOpen(false);
+    setShowAuthModal(false);
+    setAuthError(null);
     if (window.location.hash.includes('admin') || window.location.pathname.includes('/admin')) {
       const cleanPath = window.location.pathname.replace(/\/admin\/?$/i, '') || '/';
       window.history.pushState(null, '', cleanPath);
     }
   };
 
-  const handlePinUnlock = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput === store.adminPin) {
-      setIsAdminUnlocked(true);
-      setShowPinModal(false);
-      setPinInput('');
-      setPinError(false);
+    if (!adminEmail.trim() || !adminPassword.trim()) {
+      setAuthError('Please enter both email and password.');
+      return;
+    }
+    try {
+      setIsLoggingIn(true);
+      setAuthError(null);
+      await loginAdmin(adminEmail, adminPassword);
+      setIsAdminOpen(true);
+      setShowAuthModal(false);
+      setAdminPassword('');
       window.history.replaceState(null, '', '#admin');
       triggerToast('Welcome to Saduni Ranasinghe Admin Studio');
-    } else {
-      setPinError(true);
-      setTimeout(() => setPinError(false), 600);
-      triggerToast('Incorrect Admin PIN', 'error');
+    } catch (err: any) {
+      setAuthError(err.message || 'Invalid admin credentials');
+      triggerToast('Authentication failed', 'error');
+    } finally {
+      setIsLoggingIn(false);
     }
+  };
+
+  const handleAdminLogout = async () => {
+    await logoutAdmin();
+    setIsAdminOpen(false);
+    setShowAuthModal(false);
+    if (window.location.hash.includes('admin') || window.location.pathname.includes('/admin')) {
+      const cleanPath = window.location.pathname.replace(/\/admin\/?$/i, '') || '/';
+      window.history.pushState(null, '', cleanPath);
+    }
+    triggerToast('Logged out of Admin Studio successfully');
   };
 
   // ----------------------------------------
@@ -400,52 +443,62 @@ export default function App() {
   };
 
   // ----------------------------------------
-  // PDF Download & Read Online Actions
+  // PDF Download & Read Online Actions (Cloud Storage + Native Fallback)
   // ----------------------------------------
   const handleDownloadCv = async () => {
-    await downloadPdfByKey('pdf_cv', `${store.profile.name.replace(/\s+/g, '_')}_CV.pdf`, {
-      title: `${store.profile.name} - Curriculum Vitae`,
-      subtitle: `${store.profile.tagline} • ${store.profile.location}`,
-      lines: [
-        `Email: ${store.profile.email} | Phone: ${store.profile.phoneDisplay}`,
-        '',
-        'CAREER SUMMARY:',
-        store.profile.aboutBio.slice(0, 320) + '...',
-        '',
-        'KEY ACADEMIC HIGHLIGHTS:',
-        ...store.profile.stats.map((s) => `* ${s.label}: ${s.value}`),
-        '',
-        'TEACHING PHILOSOPHY:',
-        store.philosophy.quote,
-        '',
-        'Verified Educator Credentials'
-      ]
-    });
+    await downloadPortfolioPdf(
+      store.profile.cvPdfUrl,
+      'pdf_cv',
+      `${store.profile.name.replace(/\s+/g, '_')}_CV.pdf`,
+      {
+        title: `${store.profile.name} - Curriculum Vitae`,
+        subtitle: `${store.profile.tagline} • ${store.profile.location}`,
+        lines: [
+          `Email: ${store.profile.email} | Phone: ${store.profile.phoneDisplay}`,
+          '',
+          'CAREER SUMMARY:',
+          store.profile.aboutBio.slice(0, 320) + '...',
+          '',
+          'KEY ACADEMIC HIGHLIGHTS:',
+          ...store.profile.stats.map((s) => `* ${s.label}: ${s.value}`),
+          '',
+          'TEACHING PHILOSOPHY:',
+          store.philosophy.quote,
+          '',
+          'Verified Educator Credentials'
+        ]
+      }
+    );
     triggerToast('CV PDF Download Initiated');
   };
 
   const handleDownloadResearch = async () => {
-    await downloadPdfByKey('pdf_research', 'Saduni_Ranasinghe_Research_Proposal.pdf', {
-      title: store.research.title,
-      subtitle: `${store.research.authors} • ${store.research.institution} (${store.research.year})`,
-      lines: [
-        `Category: ${store.research.category}`,
-        '',
-        'ABSTRACT:',
-        store.research.abstract.slice(0, 320) + '...',
-        '',
-        'METHODOLOGY:',
-        store.research.methodology.slice(0, 280) + '...',
-        '',
-        'KEY FINDINGS:',
-        ...store.research.findings.map((f) => `* ${f}`)
-      ]
-    });
+    await downloadPortfolioPdf(
+      store.research.pdfUrl,
+      'pdf_research',
+      'Saduni_Ranasinghe_Research_Proposal.pdf',
+      {
+        title: store.research.title,
+        subtitle: `${store.research.authors} • ${store.research.institution} (${store.research.year})`,
+        lines: [
+          `Category: ${store.research.category}`,
+          '',
+          'ABSTRACT:',
+          store.research.abstract.slice(0, 320) + '...',
+          '',
+          'METHODOLOGY:',
+          store.research.methodology.slice(0, 280) + '...',
+          '',
+          'KEY FINDINGS:',
+          ...store.research.findings.map((f) => `* ${f}`)
+        ]
+      }
+    );
     triggerToast('Research Proposal PDF Downloaded');
   };
 
   const handleReadResearchOnline = async () => {
-    await openPdfByKeyInNewTab('pdf_research', {
+    await openPortfolioPdfInNewTab(store.research.pdfUrl, 'pdf_research', {
       title: store.research.title,
       subtitle: `${store.research.authors} • ${store.research.institution} (${store.research.year})`,
       lines: [
@@ -464,7 +517,8 @@ export default function App() {
   };
 
   const handleDownloadArtifact = async (artifact: ArtifactItem) => {
-    await downloadPdfByKey(
+    await downloadPortfolioPdf(
+      artifact.pdfUrl,
       artifact.pdfKey,
       artifact.fileName || `${artifact.title.replace(/\s+/g, '_')}.pdf`,
       {
@@ -526,44 +580,64 @@ export default function App() {
   );
 
   // ----------------------------------------
-  // Public Submit Review Modal
+  // Public Submit Review Modal (with Spam Protection)
   // ----------------------------------------
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [revName, setRevName] = useState('');
   const [revRole, setRevRole] = useState('');
   const [revRating, setRevRating] = useState(5);
   const [revText, setRevText] = useState('');
+  const [revHoneypot, setRevHoneypot] = useState('');
   const [revSubmitted, setRevSubmitted] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-  const handleSubmitReview = (e: React.FormEvent) => {
+  const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!revName.trim() || !revText.trim()) return;
 
-    const newRev: ReviewItem = {
-      id: 'rev_' + Date.now(),
-      name: revName.trim(),
-      role: revRole.trim() || 'Student / Parent',
-      rating: revRating,
-      text: revText.trim(),
-      approved: false,
-      date: new Date().toISOString().split('T')[0]
-    };
+    try {
+      setIsSubmittingReview(true);
+      await submitPublicReview({
+        name: revName.trim(),
+        role: revRole.trim() || 'Student / Parent',
+        rating: revRating,
+        text: revText.trim(),
+        honeypot: revHoneypot
+      });
 
-    updateStore((prev) => ({
-      ...prev,
-      reviews: [newRev, ...prev.reviews]
-    }));
+      // If in offline mode, add pending review to local state
+      if (!isConfigured) {
+        const newRev: ReviewItem = {
+          id: 'rev_' + Date.now(),
+          name: revName.trim(),
+          role: revRole.trim() || 'Student / Parent',
+          rating: revRating,
+          text: revText.trim(),
+          approved: false,
+          date: new Date().toISOString().split('T')[0]
+        };
+        updateStore((prev) => ({
+          ...prev,
+          reviews: [newRev, ...prev.reviews]
+        }));
+      }
 
-    setRevSubmitted(true);
-    triggerToast('Review submitted for verification. Thank you!');
-    setTimeout(() => {
-      setRevName('');
-      setRevRole('');
-      setRevRating(5);
-      setRevText('');
-      setRevSubmitted(false);
-      setReviewModalOpen(false);
-    }, 2000);
+      setRevSubmitted(true);
+      triggerToast('Review submitted for educator verification. Thank you!');
+      setTimeout(() => {
+        setRevName('');
+        setRevRole('');
+        setRevRating(5);
+        setRevText('');
+        setRevHoneypot('');
+        setRevSubmitted(false);
+        setReviewModalOpen(false);
+      }, 2000);
+    } catch (err: any) {
+      triggerToast(err.message || 'Failed to submit review.', 'error');
+    } finally {
+      setIsSubmittingReview(false);
+    }
   };
 
   const approvedReviews = useMemo(() => {
@@ -571,18 +645,20 @@ export default function App() {
   }, [store.reviews]);
 
   // ----------------------------------------
-  // Contact Form State
+  // Contact Form State (with Spam Protection & DB persistence)
   // ----------------------------------------
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactSubject, setContactSubject] = useState('');
   const [contactMsg, setContactMsg] = useState('');
+  const [contactHoneypot, setContactHoneypot] = useState('');
   const [contactSubmitted, setContactSubmitted] = useState(false);
+  const [isSubmittingContact, setIsSubmittingContact] = useState(false);
 
   const phoneValid = isValidPhone(contactPhone);
   const phoneDirty = contactPhone.trim().length > 0;
 
-  const handleContactSubmit = (e: React.FormEvent) => {
+  const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setContactSubmitted(true);
     if (!contactName.trim() || !phoneValid || !contactMsg.trim()) {
@@ -590,27 +666,45 @@ export default function App() {
       return;
     }
 
-    const newMessage: ContactMessage = {
-      id: 'msg_' + Date.now(),
-      name: contactName.trim(),
-      phone: contactPhone.trim(),
-      subject: contactSubject.trim() || 'General Inquiry',
-      message: contactMsg.trim(),
-      date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-      read: false
-    };
+    try {
+      setIsSubmittingContact(true);
+      await submitContactMessage({
+        name: contactName.trim(),
+        phone: contactPhone.trim(),
+        subject: contactSubject.trim() || 'General Inquiry',
+        message: contactMsg.trim(),
+        honeypot: contactHoneypot
+      });
 
-    updateStore((prev) => ({
-      ...prev,
-      messages: [newMessage, ...prev.messages]
-    }));
+      // If offline mode, add to local store
+      if (!isConfigured) {
+        const newMessage: ContactMessage = {
+          id: 'msg_' + Date.now(),
+          name: contactName.trim(),
+          phone: contactPhone.trim(),
+          subject: contactSubject.trim() || 'General Inquiry',
+          message: contactMsg.trim(),
+          date: new Date().toISOString().replace('T', ' ').slice(0, 16),
+          read: false
+        };
+        updateStore((prev) => ({
+          ...prev,
+          messages: [newMessage, ...prev.messages]
+        }));
+      }
 
-    triggerToast('Message received! We will be in touch shortly.');
-    setContactName('');
-    setContactPhone('');
-    setContactSubject('');
-    setContactMsg('');
-    setContactSubmitted(false);
+      triggerToast('Message received! We will be in touch shortly.');
+      setContactName('');
+      setContactPhone('');
+      setContactSubject('');
+      setContactMsg('');
+      setContactHoneypot('');
+      setContactSubmitted(false);
+    } catch (err: any) {
+      triggerToast(err.message || 'Failed to send message. Please try again.', 'error');
+    } finally {
+      setIsSubmittingContact(false);
+    }
   };
 
   const handleInquireNow = (classTitle: string) => {
@@ -628,15 +722,24 @@ export default function App() {
   const [researchPdfStatus, setResearchPdfStatus] = useState<string>('Checking...');
 
   useEffect(() => {
-    if (isAdminUnlocked) {
-      hasPdfInDB('pdf_cv').then((has) => {
-        setCvPdfStatus(has ? 'Custom Device PDF Active' : 'Default PDF Active');
-      });
-      hasPdfInDB('pdf_research').then((has) => {
-        setResearchPdfStatus(has ? 'Custom Device PDF Active' : 'Default PDF Active');
-      });
+    if (isAdminOpen) {
+      if (store.profile.cvPdfUrl) {
+        setCvPdfStatus('Cloud Storage PDF Active ✓');
+      } else {
+        hasPdfInDB('pdf_cv').then((has) => {
+          setCvPdfStatus(has ? 'Custom Device PDF Active' : 'Default PDF Active');
+        });
+      }
+
+      if (store.research.pdfUrl) {
+        setResearchPdfStatus('Cloud Storage PDF Active ✓');
+      } else {
+        hasPdfInDB('pdf_research').then((has) => {
+          setResearchPdfStatus(has ? 'Custom Device PDF Active' : 'Default PDF Active');
+        });
+      }
     }
-  }, [isAdminUnlocked]);
+  }, [isAdminOpen, store.profile.cvPdfUrl, store.research.pdfUrl]);
 
   // Full backup export that bundles both localStorage data and all IndexedDB PDFs
   const handleExportFullBackup = async () => {
@@ -2024,12 +2127,24 @@ export default function App() {
                   />
                 </div>
 
+                {/* Hidden Honeypot Field */}
+                <input
+                  type="text"
+                  name="company"
+                  value={contactHoneypot}
+                  onChange={(e) => setContactHoneypot(e.target.value)}
+                  className="hidden"
+                  tabIndex={-1}
+                  autoComplete="off"
+                />
+
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm shadow-[0_10px_30px_rgba(244,114,182,0.25)] hover:opacity-95 transition flex items-center justify-center gap-2"
+                  disabled={isSubmittingContact}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm shadow-[0_10px_30px_rgba(244,114,182,0.25)] hover:opacity-95 transition flex items-center justify-center gap-2 disabled:opacity-50"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Send Inquiry</span>
+                  <span>{isSubmittingContact ? 'Sending Inquiry...' : 'Send Inquiry'}</span>
                 </button>
               </form>
             </div>
@@ -2257,11 +2372,23 @@ export default function App() {
                   />
                 </div>
 
+                {/* Hidden Honeypot Field */}
+                <input
+                  type="text"
+                  name="website"
+                  value={revHoneypot}
+                  onChange={(e) => setRevHoneypot(e.target.value)}
+                  className="hidden"
+                  tabIndex={-1}
+                  autoComplete="off"
+                />
+
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm shadow transition hover:opacity-95"
+                  disabled={isSubmittingReview}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm shadow transition hover:opacity-95 disabled:opacity-50"
                 >
-                  Submit for Approval
+                  {isSubmittingReview ? 'Submitting Review...' : 'Submit for Approval'}
                 </button>
               </form>
             )}
@@ -2305,13 +2432,13 @@ export default function App() {
       )}
 
       {/* ==========================================
-          HIDDEN ADMIN PIN SECURITY MODAL
+          HIDDEN ADMIN AUTHENTICATION MODAL (SUPABASE AUTH)
       ========================================== */}
-      {showPinModal && !isAdminUnlocked && (
+      {showAuthModal && !isAdminOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
           <div
             className={`bg-[#262135] border border-[#f472b6]/40 rounded-3xl max-w-sm w-full p-7 shadow-2xl space-y-5 transition-transform ${
-              pinError ? 'translate-x-2 border-rose-500' : ''
+              authError ? 'translate-x-2 border-rose-500' : ''
             }`}
           >
             <div className="flex items-center justify-between">
@@ -2321,7 +2448,7 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white">Admin Studio Access</h3>
-                  <p className="text-xs text-[#cbd5e1]">Enter security PIN to unlock</p>
+                  <p className="text-xs text-[#cbd5e1]">Sign in with your admin account</p>
                 </div>
               </div>
               <button
@@ -2334,40 +2461,82 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handlePinUnlock} className="space-y-4">
-              <div className="relative">
-                <input
-                  type={showPinChars ? 'text' : 'password'}
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value)}
-                  placeholder="Enter Admin PIN"
-                  autoFocus
-                  className="w-full px-4 py-3 rounded-xl bg-[#1a1625] border border-white/15 text-white text-center tracking-[0.3em] font-bold focus:border-[#f472b6] focus:outline-none"
-                />
+            {/* If Supabase is unconfigured, show helpful setup prompt */}
+            {!isConfigured && (
+              <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs space-y-2">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-400" />
+                  Supabase Not Configured
+                </p>
+                <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                  Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to your{' '}
+                  <code>.env</code> file. For now, you can open in offline preview mode.
+                </p>
                 <button
                   type="button"
-                  onClick={() => setShowPinChars(!showPinChars)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  onClick={() => {
+                    setIsAdminOpen(true);
+                    setShowAuthModal(false);
+                    triggerToast('Opened Admin Studio in Offline Preview Mode');
+                  }}
+                  className="w-full py-2 rounded-xl bg-amber-500 text-[#120f1a] font-bold text-xs hover:opacity-95 transition"
                 >
-                  {showPinChars ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Enter Offline Preview Mode
                 </button>
               </div>
+            )}
 
-              {pinError && (
-                <p className="text-xs text-rose-400 text-center font-medium">
-                  Invalid Security PIN. Please try again.
+            <form onSubmit={handleAdminLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
+                  Admin Email
+                </label>
+                <input
+                  type="email"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  placeholder="admin@saduniranasinghe.com"
+                  autoFocus
+                  required
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/15 text-white text-sm focus:border-[#f472b6] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#cbd5e1] mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPasswordChars ? 'text' : 'password'}
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    placeholder="Enter password"
+                    required
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/15 text-white text-sm focus:border-[#f472b6] focus:outline-none pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasswordChars(!showPasswordChars)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    {showPasswordChars ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {authError && (
+                <p className="text-xs text-rose-400 text-center font-medium bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+                  {authError}
                 </p>
               )}
 
-              <p className="text-[11px] text-[#94a3b8] text-center">
-                Default PIN: <code className="text-[#f472b6] font-mono font-bold">1234</code>
-              </p>
-
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm hover:opacity-95 transition shadow-lg"
+                disabled={isLoggingIn}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm hover:opacity-95 transition shadow-lg disabled:opacity-50"
               >
-                Unlock Dashboard
+                {isLoggingIn ? 'Authenticating...' : 'Sign In to Admin Studio'}
               </button>
 
               <div className="pt-2 text-center">
@@ -2387,16 +2556,28 @@ export default function App() {
       {/* ==========================================
           HIDDEN ADMIN CRUD DASHBOARD OVERLAY (10 TABS)
       ========================================== */}
-      {isAdminUnlocked && (
+      {isAdminOpen && (
         <div className="fixed inset-0 z-50 bg-[#120f1a] overflow-y-auto text-slate-100">
+          {/* Cloud Connection Warning Banner if offline or unconfigured */}
+          {(!isConfigured || !isDbConnected) && (
+            <div className="bg-amber-500/20 border-b border-amber-500/40 px-4 sm:px-8 py-2.5 text-xs text-amber-200 flex items-center justify-between gap-4">
+              <span className="flex items-center gap-2">
+                <CloudOff className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>
+                  <strong>Offline Mode:</strong> Cloud database sync is currently inactive. Changes
+                  are stored in local browser cache. Configure Supabase in <code>.env</code> to sync live across devices.
+                </span>
+              </span>
+            </div>
+          )}
+
           {/* Storage Alert Banner if storage blocked */}
           {isStorageBlocked && (
             <div className="bg-rose-500/20 border-b border-rose-500/40 px-4 sm:px-8 py-3 text-xs text-rose-200 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>
                 <strong>Warning:</strong> Browser storage (localStorage/IndexedDB) is restricted or
-                blocked (e.g. Private/Incognito mode). Changes may not persist after this session is
-                closed.
+                blocked (e.g. Private/Incognito mode).
               </span>
             </div>
           )}
@@ -2442,9 +2623,26 @@ export default function App() {
                   <h2 className="text-base sm:text-lg font-bold text-white">
                     Saduni Ranasinghe • Admin Studio
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    Unlocked
-                  </span>
+
+                  {/* Cloud Connection Badge */}
+                  {isConfigured && isDbConnected ? (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      Cloud Synced
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                      <CloudOff className="w-3 h-3 text-amber-400" />
+                      Local Cache
+                    </span>
+                  )}
+
+                  {/* User Email Badge */}
+                  {user?.email && (
+                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] bg-white/5 text-slate-300 border border-white/10">
+                      {user.email}
+                    </span>
+                  )}
 
                   {/* Real-time Save Status Indicators */}
                   {saveStatus === 'saving' && (
@@ -2467,19 +2665,35 @@ export default function App() {
                   )}
                 </div>
                 <p className="text-xs text-[#94a3b8]">
-                  Immediate local persistence • Auto-flushed on tab exit
+                  {isConfigured
+                    ? 'Cloud-First Architecture • Postgres RLS & Supabase Storage'
+                    : 'Running in offline cache mode'}
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={exitAdminStudio}
-              className="px-4 py-2 rounded-xl bg-[#262135] hover:bg-rose-500/20 border border-white/10 hover:border-rose-400 text-xs sm:text-sm font-semibold text-white flex items-center gap-2 transition"
-            >
-              <X className="w-4 h-4" />
-              <span>Exit to Public Website</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {isAuthenticated && (
+                <button
+                  type="button"
+                  onClick={handleAdminLogout}
+                  className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-300 flex items-center gap-1.5 transition"
+                  title="Sign out of Admin Studio"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Logout</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={exitAdminStudio}
+                className="px-4 py-2 rounded-xl bg-[#262135] hover:bg-rose-500/20 border border-white/10 hover:border-rose-400 text-xs sm:text-sm font-semibold text-white flex items-center gap-2 transition"
+              >
+                <X className="w-4 h-4" />
+                <span>Exit to Website</span>
+              </button>
+            </div>
           </div>
 
           {/* Admin Navigation Tabs (10 Tabs) */}
@@ -2550,12 +2764,16 @@ export default function App() {
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
                             if (!file) return;
-                            const compressed = await compressImageFile(file, 800, 0.85);
-                            updateStore((prev) => ({
-                              ...prev,
-                              profile: { ...prev.profile, portraitUrl: compressed }
-                            }));
-                            triggerToast('Portrait photo updated and saved');
+                            try {
+                              const uploadedUrl = await uploadImage(file, 'profile');
+                              updateStore((prev) => ({
+                                ...prev,
+                                profile: { ...prev.profile, portraitUrl: uploadedUrl }
+                              }));
+                              triggerToast('Portrait photo updated and synced');
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Failed to upload image', 'error');
+                            }
                           }}
                           className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6] hover:file:bg-[#f472b6]/30 cursor-pointer"
                         />
@@ -2605,22 +2823,21 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Device CV PDF Manager (IndexedDB) */}
+                {/* Cloud & Device CV PDF Manager */}
                 <div className="bg-[#262135] border border-white/10 rounded-3xl p-6 sm:p-8 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Download className="w-5 h-5 text-[#f472b6]" />
-                      <span>Device CV PDF Manager (IndexedDB Native)</span>
+                      <span>Curriculum Vitae PDF Manager (Cloud Storage)</span>
                     </h3>
                     <span className="px-3 py-1 rounded-full bg-[#f472b6]/20 text-[#f472b6] text-xs font-bold">
-                      {cvPdfStatus}
+                      {store.profile.cvPdfUrl ? 'Cloud PDF Active ✓' : cvPdfStatus}
                     </span>
                   </div>
 
                   <p className="text-xs text-[#cbd5e1]">
-                    Upload your official Curriculum Vitae PDF directly from your device (PC or
-                    Phone). It is securely stored inside browser IndexedDB and immediately served
-                    when students click "Download CV".
+                    Upload your official Curriculum Vitae PDF directly from your device. It is uploaded to
+                    Supabase Storage and immediately served across all devices when students click "Download CV".
                   </p>
 
                   <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -2630,10 +2847,23 @@ export default function App() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const dataUrl = await readFileAsDataUrl(file);
-                        await storePdfToDB('pdf_cv', dataUrl, file.name);
-                        setCvPdfStatus('Custom Device PDF Active');
-                        triggerToast(`CV PDF "${file.name}" saved to device storage`);
+                        try {
+                          // Upload to Supabase Storage if configured
+                          if (isConfigured) {
+                            const publicPdfUrl = await uploadPdf(file, `${store.profile.name.replace(/\s+/g, '_')}_CV.pdf`);
+                            updateStore((prev) => ({
+                              ...prev,
+                              profile: { ...prev.profile, cvPdfUrl: publicPdfUrl }
+                            }));
+                          }
+                          // Local fallback
+                          const dataUrl = await readFileAsDataUrl(file);
+                          await storePdfToDB('pdf_cv', dataUrl, file.name);
+                          setCvPdfStatus('CV PDF Active');
+                          triggerToast(`CV PDF "${file.name}" saved and synced!`);
+                        } catch (err: any) {
+                          triggerToast(err.message || 'Failed to upload CV PDF', 'error');
+                        }
                       }}
                       className="text-xs text-slate-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-gradient-to-r file:from-[#f472b6] file:to-[#c084fc] file:text-[#120f1a] cursor-pointer"
                     />
@@ -3161,15 +3391,19 @@ export default function App() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const compressed = await compressImageFile(file, 1000, 0.75);
-                        updateStore((prev) => ({
-                          ...prev,
-                          philosophy: {
-                            ...prev.philosophy,
-                            photos: [...prev.philosophy.photos, compressed]
-                          }
-                        }));
-                        triggerToast('Teaching photo added to carousel');
+                        try {
+                          const uploadedUrl = await uploadImage(file, 'philosophy');
+                          updateStore((prev) => ({
+                            ...prev,
+                            philosophy: {
+                              ...prev.philosophy,
+                              photos: [...prev.philosophy.photos, uploadedUrl]
+                            }
+                          }));
+                          triggerToast('Teaching photo added to carousel');
+                        } catch (err: any) {
+                          triggerToast(err.message || 'Failed to upload photo', 'error');
+                        }
                       }}
                       className="text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6] cursor-pointer"
                     />
@@ -3399,15 +3633,20 @@ export default function App() {
                               onChange={async (e) => {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
-                                const comp = await compressImageFile(file, 800, 0.75);
-                                updateStore((prev) => {
-                                  const newArr = [...prev.experiences];
-                                  newArr[eIdx] = {
-                                    ...newArr[eIdx],
-                                    images: [...newArr[eIdx].images, comp]
-                                  };
-                                  return { ...prev, experiences: newArr };
-                                });
+                                try {
+                                  const uploadedUrl = await uploadImage(file, 'experience');
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.experiences];
+                                    newArr[eIdx] = {
+                                      ...newArr[eIdx],
+                                      images: [...newArr[eIdx].images, uploadedUrl]
+                                    };
+                                    return { ...prev, experiences: newArr };
+                                  });
+                                  triggerToast('Experience photo added and synced');
+                                } catch (err: any) {
+                                  triggerToast(err.message || 'Failed to upload photo', 'error');
+                                }
                               }}
                               className="hidden"
                             />
@@ -3621,15 +3860,20 @@ export default function App() {
                               onChange={async (e) => {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
-                                const comp = await compressImageFile(file, 1000, 0.75);
-                                updateStore((prev) => {
-                                  const newArr = [...prev.works];
-                                  newArr[wIdx] = {
-                                    ...newArr[wIdx],
-                                    images: [...newArr[wIdx].images, comp]
-                                  };
-                                  return { ...prev, works: newArr };
-                                });
+                                try {
+                                  const uploadedUrl = await uploadImage(file, 'classes');
+                                  updateStore((prev) => {
+                                    const newArr = [...prev.works];
+                                    newArr[wIdx] = {
+                                      ...newArr[wIdx],
+                                      images: [...newArr[wIdx].images, uploadedUrl]
+                                    };
+                                    return { ...prev, works: newArr };
+                                  });
+                                  triggerToast('Class offering photo added and synced');
+                                } catch (err: any) {
+                                  triggerToast(err.message || 'Failed to upload photo', 'error');
+                                }
                               }}
                               className="hidden"
                             />
@@ -3659,8 +3903,8 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-[#cbd5e1]">
-                    Upload your official Research Proposal PDF from your device. It is stored inside
-                    browser IndexedDB and linked to "Download Proposal (PDF)" and "Read Online".
+                    Upload your official Research Proposal PDF from your device. It is uploaded to
+                    Supabase Storage and linked to "Download Proposal (PDF)" and "Read Online".
                   </p>
 
                   <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -3670,10 +3914,21 @@ export default function App() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const dataUrl = await readFileAsDataUrl(file);
-                        await storePdfToDB('pdf_research', dataUrl, file.name);
-                        setResearchPdfStatus('Custom Device PDF Active');
-                        triggerToast(`Research Proposal PDF "${file.name}" saved to device storage`);
+                        try {
+                          if (isConfigured) {
+                            const publicPdfUrl = await uploadPdf(file, 'Saduni_Ranasinghe_Research_Proposal.pdf');
+                            updateStore((prev) => ({
+                              ...prev,
+                              research: { ...prev.research, pdfUrl: publicPdfUrl }
+                            }));
+                          }
+                          const dataUrl = await readFileAsDataUrl(file);
+                          await storePdfToDB('pdf_research', dataUrl, file.name);
+                          setResearchPdfStatus('Cloud PDF Active ✓');
+                          triggerToast(`Research Proposal PDF "${file.name}" uploaded and synced!`);
+                        } catch (err: any) {
+                          triggerToast(err.message || 'Failed to upload Research PDF', 'error');
+                        }
                       }}
                       className="text-xs text-slate-300 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-gradient-to-r file:from-[#f472b6] file:to-[#c084fc] file:text-[#120f1a] cursor-pointer"
                     />
@@ -4089,18 +4344,27 @@ export default function App() {
                             onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (!file) return;
-                              const dataUrl = await readFileAsDataUrl(file);
-                              await storePdfToDB(art.pdfKey, dataUrl, file.name);
-                              updateStore((prev) => {
-                                const newArr = [...prev.artifacts];
-                                newArr[aIdx] = {
-                                  ...newArr[aIdx],
-                                  fileName: file.name,
-                                  fileSize: `PDF • ${(file.size / (1024 * 1024)).toFixed(1)} MB`
-                                };
-                                return { ...prev, artifacts: newArr };
-                              });
-                              triggerToast(`Uploaded ${file.name} for ${art.title}`);
+                              try {
+                                let cloudPdfUrl = '';
+                                if (isConfigured) {
+                                  cloudPdfUrl = await uploadPdf(file, file.name || `${art.title}.pdf`);
+                                }
+                                const dataUrl = await readFileAsDataUrl(file);
+                                await storePdfToDB(art.pdfKey, dataUrl, file.name);
+                                updateStore((prev) => {
+                                  const newArr = [...prev.artifacts];
+                                  newArr[aIdx] = {
+                                    ...newArr[aIdx],
+                                    pdfUrl: cloudPdfUrl || newArr[aIdx].pdfUrl,
+                                    fileName: file.name,
+                                    fileSize: `PDF • ${(file.size / (1024 * 1024)).toFixed(1)} MB`
+                                  };
+                                  return { ...prev, artifacts: newArr };
+                                });
+                                triggerToast(`Uploaded ${file.name} for ${art.title}`);
+                              } catch (err: any) {
+                                triggerToast(err.message || 'Failed to upload artifact PDF', 'error');
+                              }
                             }}
                             className="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#f472b6]/20 file:text-[#f472b6]"
                           />
@@ -4133,12 +4397,17 @@ export default function App() {
                             onChange={async (e) => {
                               const file = e.target.files?.[0];
                               if (!file) return;
-                              const comp = await compressImageFile(file, 800, 0.75);
-                              updateStore((prev) => {
-                                const newArr = [...prev.artifacts];
-                                newArr[aIdx] = { ...newArr[aIdx], previewImage: comp };
-                                return { ...prev, artifacts: newArr };
-                              });
+                              try {
+                                const uploadedUrl = await uploadImage(file, 'artifacts');
+                                updateStore((prev) => {
+                                  const newArr = [...prev.artifacts];
+                                  newArr[aIdx] = { ...newArr[aIdx], previewImage: uploadedUrl };
+                                  return { ...prev, artifacts: newArr };
+                                });
+                                triggerToast('Artifact preview image updated');
+                              } catch (err: any) {
+                                triggerToast(err.message || 'Failed to upload preview image', 'error');
+                              }
                             }}
                             className="text-xs text-slate-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-white/10 file:text-white"
                           />
@@ -4350,58 +4619,106 @@ export default function App() {
             ---------------------------------------- */}
             {adminTab === 'settings' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* Change PIN Card */}
+                {/* Change Admin Password Card (Supabase Auth) */}
                 <div className="bg-[#262135] border border-white/10 rounded-3xl p-6 sm:p-8 space-y-5">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
                     <Lock className="w-5 h-5 text-[#f472b6]" />
-                    <span>Change Admin Security PIN</span>
+                    <span>Change Admin Password</span>
                   </h3>
                   <p className="text-xs text-[#cbd5e1]">
-                    Current Security PIN:{' '}
-                    <code className="text-[#f472b6] font-mono font-bold">{store.adminPin}</code>
+                    Manage your Supabase administrator password. Active account:{' '}
+                    <code className="text-[#f472b6] font-mono font-bold">
+                      {user?.email || 'admin@saduniranasinghe.com'}
+                    </code>
                   </p>
 
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs text-[#cbd5e1] block mb-1">New Security PIN</label>
+                      <label className="text-xs text-[#cbd5e1] block mb-1">New Password</label>
                       <input
                         type="password"
                         value={newAdminPin}
                         onChange={(e) => setNewAdminPin(e.target.value)}
-                        placeholder="Enter 4-8 digit PIN"
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
+                        placeholder="Enter at least 6 characters"
+                        className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white focus:border-[#f472b6] focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="text-xs text-[#cbd5e1] block mb-1">Confirm New PIN</label>
+                      <label className="text-xs text-[#cbd5e1] block mb-1">Confirm New Password</label>
                       <input
                         type="password"
                         value={newAdminPinConfirm}
                         onChange={(e) => setNewAdminPinConfirm(e.target.value)}
-                        placeholder="Confirm PIN"
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white"
+                        placeholder="Confirm password"
+                        className="w-full px-4 py-2.5 rounded-xl bg-[#1a1625] border border-white/10 text-sm text-white focus:border-[#f472b6] focus:outline-none"
                       />
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!newAdminPin || newAdminPin.length < 4) {
-                          triggerToast('PIN must be at least 4 digits', 'error');
+                      onClick={async () => {
+                        if (!newAdminPin || newAdminPin.length < 6) {
+                          triggerToast('Password must be at least 6 characters', 'error');
                           return;
                         }
                         if (newAdminPin !== newAdminPinConfirm) {
-                          triggerToast('PINs do not match', 'error');
+                          triggerToast('Passwords do not match', 'error');
                           return;
                         }
-                        updateStore((prev) => ({ ...prev, adminPin: newAdminPin }));
-                        setNewAdminPin('');
-                        setNewAdminPinConfirm('');
-                        triggerToast('Admin Security PIN updated successfully!');
+                        try {
+                          if (isConfigured) {
+                            await changeAdminPassword(newAdminPin);
+                            triggerToast('Admin password updated successfully in Supabase Auth!');
+                          } else {
+                            updateStore((prev) => ({ ...prev, adminPin: newAdminPin }));
+                            triggerToast('Admin password updated in local cache!');
+                          }
+                          setNewAdminPin('');
+                          setNewAdminPinConfirm('');
+                        } catch (err: any) {
+                          triggerToast(err.message || 'Failed to update password', 'error');
+                        }
                       }}
                       className="w-full py-3 rounded-xl bg-gradient-to-r from-[#f472b6] to-[#c084fc] text-[#120f1a] font-bold text-sm shadow transition hover:opacity-95"
                     >
-                      Save New Admin PIN
+                      Update Admin Password
+                    </button>
+                  </div>
+
+                  {/* One-Time Cloud Migration Box */}
+                  <div className="pt-4 border-t border-white/10 space-y-3">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Cloud className="w-4 h-4 text-[#c084fc]" />
+                      <span>One-Time Local to Cloud Migration</span>
+                    </h4>
+                    <p className="text-xs text-[#cbd5e1] leading-relaxed">
+                      If you previously uploaded photos or PDFs on this browser before configuring Supabase,
+                      click below to automatically convert and upload them to Supabase Storage and Postgres.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setConfirmDialog({
+                          title: 'Migrate Local Browser Data to Cloud?',
+                          message:
+                            'This will extract all custom photos and PDFs stored in this browser, upload them to Supabase Storage, and update the cloud database.',
+                          confirmLabel: 'Start Cloud Migration',
+                          onConfirm: async () => {
+                            setConfirmDialog(null);
+                            try {
+                              triggerToast('Starting migration to Supabase Cloud...', 'success');
+                              const res = await importFromBrowserToCloud();
+                              triggerToast(res.message);
+                            } catch (err: any) {
+                              triggerToast(err.message || 'Migration failed', 'error');
+                            }
+                          }
+                        });
+                      }}
+                      className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#c084fc]/20 to-[#f472b6]/20 hover:from-[#c084fc]/30 hover:to-[#f472b6]/30 border border-[#c084fc]/40 text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2 transition"
+                    >
+                      <Cloud className="w-4 h-4 text-[#c084fc]" />
+                      <span>Migrate Browser Data to Cloud Storage</span>
                     </button>
                   </div>
                 </div>
@@ -4410,9 +4727,8 @@ export default function App() {
                 <div className="bg-[#262135] border border-white/10 rounded-3xl p-6 sm:p-8 space-y-5">
                   <h3 className="text-lg font-bold text-white">Backup &amp; Reset Studio</h3>
                   <p className="text-xs text-[#cbd5e1] leading-relaxed">
-                    Export your complete educator portfolio (including all text, image galleries,
-                    and device-uploaded PDFs from IndexedDB) as a single portable JSON file, restore
-                    from backup, or reset to original factory demo data.
+                    Export your complete educator portfolio as a single portable JSON file, restore
+                    from backup into Supabase Cloud, or reset to original factory demo data.
                   </p>
 
                   <div className="space-y-3">
@@ -4422,7 +4738,7 @@ export default function App() {
                       className="w-full py-3 px-4 rounded-xl bg-[#1a1625] hover:bg-[#f472b6]/20 border border-white/10 hover:border-[#f472b6] text-xs sm:text-sm font-semibold text-white flex items-center justify-center gap-2 transition"
                     >
                       <Download className="w-4 h-4 text-[#f472b6]" />
-                      <span>Export Portfolio JSON Backup (Content + PDFs)</span>
+                      <span>Export Portfolio JSON Backup (Content + File URLs)</span>
                     </button>
 
                     <button
@@ -4441,14 +4757,14 @@ export default function App() {
                       className="hidden"
                     />
 
-                    <div className="pt-3 border-t border-white/10">
+                    <div className="pt-3 border-t border-white/10 space-y-3">
                       <button
                         type="button"
                         onClick={() => {
                           setConfirmDialog({
                             title: 'Reset to Factory Demo Data?',
                             message:
-                              'This will reset all educator profile info, teaching philosophy, experience, classes, research, reviews, and reset Admin PIN to 1234. All custom modifications will be replaced with demo defaults.',
+                              'This will reset all educator profile info, teaching philosophy, experience, classes, research, and reviews to factory demo defaults. All custom modifications will be replaced.',
                             confirmLabel: 'Reset Everything',
                             onConfirm: () => {
                               replaceStore(DEFAULT_DATA);
@@ -4462,6 +4778,17 @@ export default function App() {
                         <RotateCcw className="w-4 h-4" />
                         <span>Reset to Default Demo Data</span>
                       </button>
+
+                      {isAuthenticated && (
+                        <button
+                          type="button"
+                          onClick={handleAdminLogout}
+                          className="w-full py-3 px-4 rounded-xl bg-[#1a1625] hover:bg-rose-500/20 border border-white/10 hover:border-rose-400 text-xs sm:text-sm font-bold text-slate-300 hover:text-rose-300 flex items-center justify-center gap-2 transition"
+                        >
+                          <LogOut className="w-4 h-4 text-rose-400" />
+                          <span>Log Out of Admin Studio</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

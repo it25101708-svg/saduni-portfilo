@@ -249,3 +249,53 @@ export async function restoreAllPdfsToDB(
     console.error('[pdfStore] Failed to restore PDFs to IndexedDB:', err);
   }
 }
+
+/**
+ * Downloads a portfolio PDF from cloud Storage URL if available,
+ * falling back to IndexedDB or the built-in generator.
+ */
+export async function downloadPortfolioPdf(
+  cloudUrl: string | undefined,
+  dbKey: string,
+  defaultFileName: string,
+  fallback: { title: string; subtitle: string; lines: string[] }
+): Promise<void> {
+  if (cloudUrl && cloudUrl.startsWith('http')) {
+    try {
+      const response = await fetch(cloudUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = defaultFileName.endsWith('.pdf') ? defaultFileName : `${defaultFileName}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      return;
+    } catch {
+      window.open(cloudUrl, '_blank');
+      return;
+    }
+  }
+
+  await downloadPdfByKey(dbKey, defaultFileName, fallback);
+}
+
+/**
+ * Opens a portfolio PDF in a new tab for reading online from cloud Storage URL if available,
+ * falling back to IndexedDB or the built-in generator.
+ */
+export async function openPortfolioPdfInNewTab(
+  cloudUrl: string | undefined,
+  dbKey: string,
+  fallback: { title: string; subtitle: string; lines: string[] }
+): Promise<void> {
+  if (cloudUrl && cloudUrl.startsWith('http')) {
+    window.open(cloudUrl, '_blank');
+    return;
+  }
+  await openPdfByKeyInNewTab(dbKey, fallback);
+}
+

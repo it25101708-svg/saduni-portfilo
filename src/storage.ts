@@ -1,12 +1,24 @@
 /**
- * Unified, resilient persistence layer for Saduni Ranasinghe Educator Portfolio.
- * Handles localStorage versioning, safe migrations, quota error handling,
- * beforeunload flushes, persistent storage permission, and health monitoring.
+ * Unified, resilient cloud-first persistence layer for Saduni Ranasinghe Educator Portfolio.
+ * Connects to Supabase Cloud Database (Postgres + Auth + Storage) as single source of truth.
+ * Provides offline localStorage caching, optimistic updates, auth management, and seamless fallback.
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import type { Session, User } from '@supabase/supabase-js';
 import type { PortfolioStore } from './types';
 import { DEFAULT_DATA } from './defaultData';
+import {
+  supabase,
+  isSupabaseConfigured,
+  fetchPortfolioFromSupabase,
+  syncEntireStoreToSupabase,
+  uploadImageToStorage,
+  uploadPdfToStorage,
+  compressImageToBlob,
+  dataUrlToBlob
+} from './lib/supabase';
+import { getAllPdfsFromDB } from './pdfStore';
 
 export const PRIMARY_STORAGE_KEY = 'saduni_portfolio_data_v1';
 export const LEGACY_STORAGE_KEYS = [
@@ -49,7 +61,8 @@ export function sanitizeAndMerge(parsed: any): PortfolioStore {
         youtube: parsed.profile?.socials?.youtube ?? DEFAULT_DATA.profile.socials.youtube,
         linkedin: parsed.profile?.socials?.linkedin ?? DEFAULT_DATA.profile.socials.linkedin,
         instagram: parsed.profile?.socials?.instagram ?? DEFAULT_DATA.profile.socials.instagram
-      }
+      },
+      cvPdfUrl: parsed.profile?.cvPdfUrl ?? ''
     },
     philosophy: {
       title: parsed.philosophy?.title ?? DEFAULT_DATA.philosophy.title,
@@ -72,7 +85,8 @@ export function sanitizeAndMerge(parsed: any): PortfolioStore {
       fileSize: parsed.research?.fileSize ?? DEFAULT_DATA.research.fileSize,
       abstract: parsed.research?.abstract ?? DEFAULT_DATA.research.abstract,
       methodology: parsed.research?.methodology ?? DEFAULT_DATA.research.methodology,
-      findings: Array.isArray(parsed.research?.findings) ? parsed.research.findings : DEFAULT_DATA.research.findings
+      findings: Array.isArray(parsed.research?.findings) ? parsed.research.findings : DEFAULT_DATA.research.findings,
+      pdfUrl: parsed.research?.pdfUrl ?? ''
     },
     swot: {
       strengths: Array.isArray(parsed.swot?.strengths) ? parsed.swot.strengths : DEFAULT_DATA.swot.strengths,
@@ -87,44 +101,38 @@ export function sanitizeAndMerge(parsed: any): PortfolioStore {
 }
 
 /**
- * Loads the saved store from localStorage, handling migration from older storage keys.
+ * Loads the saved store from localStorage as an offline cache.
  */
 export function loadPortfolioStore(): PortfolioStore {
   try {
-    // 1. Try primary versioned key
     const primary = localStorage.getItem(PRIMARY_STORAGE_KEY);
     if (primary) {
       const parsed = JSON.parse(primary);
       return sanitizeAndMerge(parsed);
     }
 
-    // 2. Try migrating from any legacy keys
     for (const legacyKey of LEGACY_STORAGE_KEYS) {
       const legacy = localStorage.getItem(legacyKey);
       if (legacy) {
         try {
           const parsed = JSON.parse(legacy);
           const migrated = sanitizeAndMerge(parsed);
-          // Persist under primary key immediately
           savePortfolioStore(migrated);
-          console.info(`[Storage] Migrated portfolio data from legacy key "${legacyKey}" to "${PRIMARY_STORAGE_KEY}".`);
           return migrated;
-        } catch (e) {
-          console.warn(`[Storage] Failed to parse legacy data in "${legacyKey}":`, e);
+        } catch {
+          // ignore
         }
       }
     }
   } catch (err) {
-    console.error('[Storage] Error loading from localStorage:', err);
+    console.error('[Storage] Error loading offline cache:', err);
   }
 
-  // 3. Fall back to DEFAULT_DATA and write it
-  savePortfolioStore(DEFAULT_DATA);
   return DEFAULT_DATA;
 }
 
 /**
- * Saves store directly to localStorage with QuotaExceeded detection.
+ * Saves store directly to localStorage as offline fallback.
  */
 export function savePortfolioStore(data: PortfolioStore): { success: boolean; error?: string } {
   try {
@@ -132,7 +140,6 @@ export function savePortfolioStore(data: PortfolioStore): { success: boolean; er
     localStorage.setItem(PRIMARY_STORAGE_KEY, serialized);
     return { success: true };
   } catch (err: any) {
-    console.error('[Storage] Failed to save portfolio to localStorage:', err);
     const isQuota =
       err?.name === 'QuotaExceededError' ||
       err?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
@@ -140,31 +147,29 @@ export function savePortfolioStore(data: PortfolioStore): { success: boolean; er
       err?.code === 1014;
 
     const errorMsg = isQuota
-      ? 'Browser storage quota exceeded. Please export a JSON backup or remove large attached photos.'
-      : (err?.message || 'Failed to save changes to browser storage.');
+      ? 'Browser storage quota exceeded.'
+      : (err?.message || 'Failed to save offline cache.');
 
     return { success: false, error: errorMsg };
   }
 }
 
 /**
- * Requests persistent storage from the browser to prevent eviction.
+ * Requests persistent storage from browser to prevent eviction.
  */
 export async function requestPersistentStorage(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) {
     try {
-      const isPersisted = await navigator.storage.persist();
-      console.info(`[Storage] Persistent storage granted: ${isPersisted}`);
-      return isPersisted;
-    } catch (err) {
-      console.warn('[Storage] Could not request persistent storage:', err);
+      return await navigator.storage.persist();
+    } catch {
+      // ignore
     }
   }
   return false;
 }
 
 /**
- * Detects if localStorage is working properly or blocked by Incognito/security settings.
+ * Detects if localStorage is working properly or blocked.
  */
 export function checkStorageAvailable(): boolean {
   try {
@@ -178,7 +183,8 @@ export function checkStorageAvailable(): boolean {
 }
 
 /**
- * Custom React Hook providing centralized, immediate, resilient state persistence.
+ * Master React Hook providing unified Cloud (Supabase) + Offline (localStorage) persistence,
+ * Supabase Auth, and media upload management.
  */
 export function usePersistentPortfolio() {
   const [store, setStoreState] = useState<PortfolioStore>(() => loadPortfolioStore());
@@ -187,82 +193,311 @@ export function usePersistentPortfolio() {
   const [editCount, setEditCount] = useState<number>(0);
   const [isStorageBlocked, setIsStorageBlocked] = useState<boolean>(false);
   const [isPersisted, setIsPersisted] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(isSupabaseConfigured);
+  const [isDbConnected, setIsDbConnected] = useState<boolean>(false);
 
-  // Keep a ref to the latest store to flush on beforeunload/visibilitychange
+  // Supabase Auth State
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+
   const storeRef = useRef<PortfolioStore>(store);
   storeRef.current = store;
 
-  // Check storage health and request persistence on mount
+  // 1. Storage health & persistence check
   useEffect(() => {
-    const available = checkStorageAvailable();
-    setIsStorageBlocked(!available);
-
-    requestPersistentStorage().then((persisted) => {
-      setIsPersisted(persisted);
-    });
+    setIsStorageBlocked(!checkStorageAvailable());
+    requestPersistentStorage().then(setIsPersisted);
 
     const handleBeforeUnload = () => {
       savePortfolioStore(storeRef.current);
     };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        savePortfolioStore(storeRef.current);
-      }
-    };
-
     window.addEventListener('beforeunload', handleBeforeUnload);
-    window.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      window.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
-  /**
-   * Centralized update function used by ALL tabs and handlers.
-   * Performs functional update, updates React state, and PERSISTS IMMEDIATELY to localStorage.
-   */
-  const updateStore = useCallback((updater: (prev: PortfolioStore) => PortfolioStore) => {
-    setSaveStatus('saving');
+  // 2. Fetch fresh data from Supabase Cloud on mount & listen to Auth
+  const refreshFromCloud = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setIsLoading(false);
+      return;
+    }
 
-    setStoreState((prev) => {
-      const next = updater(prev);
-      storeRef.current = next;
+    try {
+      setIsLoading(true);
+      const cloudData = await fetchPortfolioFromSupabase();
+      setStoreState(cloudData);
+      storeRef.current = cloudData;
+      savePortfolioStore(cloudData); // update offline cache
+      setIsDbConnected(true);
+      setLastSaveError(null);
+    } catch (err: any) {
+      console.warn('[Storage] Could not fetch from Supabase. Falling back to cached data:', err);
+      setIsDbConnected(false);
+      setLastSaveError(err.message || 'Database connection error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-      // Immediate synchronous persistence
-      const result = savePortfolioStore(next);
-      if (result.success) {
-        setSaveStatus('saved');
-        setLastSaveError(null);
-      } else {
-        setSaveStatus('error');
-        setLastSaveError(result.error || 'Failed to save data');
-      }
+  useEffect(() => {
+    // Initial fetch
+    refreshFromCloud();
 
-      return next;
+    if (!isSupabaseConfigured) return;
+
+    // Check initial session
+    supabase.auth.getSession().then(({ data: { session: currentSession } }) => {
+      setSession(currentSession);
+      setUser(currentSession?.user ?? null);
     });
 
-    setEditCount((c) => c + 1);
-  }, []);
+    // Subscribe to auth changes
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+      setSession(newSession);
+      setUser(newSession?.user ?? null);
+
+      // When admin logs in, re-fetch to load private data (pending reviews and messages)
+      if (newSession) {
+        refreshFromCloud();
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [refreshFromCloud]);
+
+  /**
+   * Centralized update function used by all tabs and handlers.
+   * Performs optimistic update in memory, saves offline cache,
+   * and persists changes to Supabase Cloud if authenticated.
+   */
+  const updateStore = useCallback(
+    async (updater: (prev: PortfolioStore) => PortfolioStore) => {
+      setSaveStatus('saving');
+      const prevStore = storeRef.current;
+      const nextStore = updater(prevStore);
+
+      // Optimistic update
+      storeRef.current = nextStore;
+      setStoreState(nextStore);
+      savePortfolioStore(nextStore); // Offline cache
+      setEditCount((c) => c + 1);
+
+      // Cloud synchronization
+      if (isSupabaseConfigured && session) {
+        try {
+          await syncEntireStoreToSupabase(nextStore);
+          setSaveStatus('saved');
+          setLastSaveError(null);
+        } catch (err: any) {
+          console.error('[Storage] Supabase save failed:', err);
+          setSaveStatus('error');
+          setLastSaveError(err.message || 'Failed to sync changes to cloud database.');
+        }
+      } else {
+        // Local mode
+        setSaveStatus('saved');
+      }
+    },
+    [session]
+  );
 
   /**
    * Directly sets the entire store (used by backup import and factory reset).
    */
-  const replaceStore = useCallback((newStore: PortfolioStore) => {
-    const sanitized = sanitizeAndMerge(newStore);
-    storeRef.current = sanitized;
-    setStoreState(sanitized);
-    const res = savePortfolioStore(sanitized);
-    if (res.success) {
-      setSaveStatus('saved');
-      setLastSaveError(null);
-    } else {
-      setSaveStatus('error');
-      setLastSaveError(res.error || 'Failed to save data');
+  const replaceStore = useCallback(
+    async (newStore: PortfolioStore) => {
+      setSaveStatus('saving');
+      const sanitized = sanitizeAndMerge(newStore);
+      storeRef.current = sanitized;
+      setStoreState(sanitized);
+      savePortfolioStore(sanitized);
+
+      if (isSupabaseConfigured && session) {
+        try {
+          await syncEntireStoreToSupabase(sanitized);
+          setSaveStatus('saved');
+          setLastSaveError(null);
+        } catch (err: any) {
+          console.error('[Storage] Supabase replace failed:', err);
+          setSaveStatus('error');
+          setLastSaveError(err.message || 'Failed to sync replacement to cloud database.');
+        }
+      } else {
+        setSaveStatus('saved');
+      }
+    },
+    [session]
+  );
+
+  /**
+   * Supabase Auth: Sign In Admin
+   */
+  const loginAdmin = useCallback(async (email: string, pass: string): Promise<void> => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured. Please set your environment variables.');
     }
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password: pass
+    });
+    if (error) throw error;
+    setSession(data.session);
+    setUser(data.user);
   }, []);
+
+  /**
+   * Supabase Auth: Sign Out Admin
+   */
+  const logoutAdmin = useCallback(async (): Promise<void> => {
+    if (isSupabaseConfigured) {
+      await supabase.auth.signOut();
+    }
+    setSession(null);
+    setUser(null);
+  }, []);
+
+  /**
+   * Supabase Auth: Change Password
+   */
+  const changeAdminPassword = useCallback(async (newPassword: string): Promise<void> => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase is not configured.');
+    }
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword
+    });
+    if (error) throw error;
+  }, []);
+
+  /**
+   * Upload an image to Supabase Storage with canvas compression
+   */
+  const uploadImage = useCallback(async (file: File, folder = 'general'): Promise<string> => {
+    if (!isSupabaseConfigured) {
+      const reader = new FileReader();
+      return new Promise((resolve) => {
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsDataURL(file);
+      });
+    }
+    const compressedBlob = await compressImageToBlob(file, 1000, 0.75);
+    return await uploadImageToStorage(compressedBlob, folder);
+  }, []);
+
+  /**
+   * Upload a PDF document to Supabase Storage
+   */
+  const uploadPdf = useCallback(async (file: File, fileName = 'document.pdf'): Promise<string> => {
+    if (!isSupabaseConfigured) {
+      throw new Error('Supabase Storage is not configured. Add credentials to upload cloud PDFs.');
+    }
+    return await uploadPdfToStorage(file, fileName);
+  }, []);
+
+  /**
+   * One-time "Import from this browser" Migration Helper:
+   * Extracts legacy localStorage base64 images and IndexedDB PDFs,
+   * uploads them to Supabase Storage, and pushes clean cloud URLs into the database.
+   */
+  const importFromBrowserToCloud = useCallback(async (): Promise<{ success: boolean; message: string }> => {
+    if (!isSupabaseConfigured || !session) {
+      throw new Error('You must be logged in to Supabase as an Admin to import data to the cloud.');
+    }
+
+    setSaveStatus('saving');
+    let uploadedCount = 0;
+    const current = { ...storeRef.current };
+
+    try {
+      // 1. Migrate profile portrait if base64
+      if (current.profile.portraitUrl && current.profile.portraitUrl.startsWith('data:image')) {
+        const blob = dataUrlToBlob(current.profile.portraitUrl);
+        current.profile.portraitUrl = await uploadImageToStorage(blob, 'profile');
+        uploadedCount++;
+      }
+
+      // 2. Migrate philosophy photos if base64
+      for (let i = 0; i < current.philosophy.photos.length; i++) {
+        if (current.philosophy.photos[i].startsWith('data:image')) {
+          const blob = dataUrlToBlob(current.philosophy.photos[i]);
+          current.philosophy.photos[i] = await uploadImageToStorage(blob, 'philosophy');
+          uploadedCount++;
+        }
+      }
+
+      // 3. Migrate experience photos
+      for (const exp of current.experiences) {
+        for (let i = 0; i < exp.images.length; i++) {
+          if (exp.images[i].startsWith('data:image')) {
+            const blob = dataUrlToBlob(exp.images[i]);
+            exp.images[i] = await uploadImageToStorage(blob, 'experience');
+            uploadedCount++;
+          }
+        }
+      }
+
+      // 4. Migrate classes / works photos
+      for (const work of current.works) {
+        for (let i = 0; i < work.images.length; i++) {
+          if (work.images[i].startsWith('data:image')) {
+            const blob = dataUrlToBlob(work.images[i]);
+            work.images[i] = await uploadImageToStorage(blob, 'classes');
+            uploadedCount++;
+          }
+        }
+      }
+
+      // 5. Migrate artifacts preview images
+      for (const art of current.artifacts) {
+        if (art.previewImage.startsWith('data:image')) {
+          const blob = dataUrlToBlob(art.previewImage);
+          art.previewImage = await uploadImageToStorage(blob, 'artifacts');
+          uploadedCount++;
+        }
+      }
+
+      // 6. Migrate IndexedDB PDFs
+      const storedPdfs = await getAllPdfsFromDB();
+      if (storedPdfs.pdf_cv?.dataUrl) {
+        const blob = dataUrlToBlob(storedPdfs.pdf_cv.dataUrl);
+        current.profile.cvPdfUrl = await uploadPdfToStorage(blob, storedPdfs.pdf_cv.name || 'CV.pdf');
+        uploadedCount++;
+      }
+      if (storedPdfs.pdf_research?.dataUrl) {
+        const blob = dataUrlToBlob(storedPdfs.pdf_research.dataUrl);
+        current.research.pdfUrl = await uploadPdfToStorage(blob, storedPdfs.pdf_research.name || 'Research_Proposal.pdf');
+        uploadedCount++;
+      }
+      for (const art of current.artifacts) {
+        const pdfRecord = storedPdfs[art.pdfKey];
+        if (pdfRecord?.dataUrl) {
+          const blob = dataUrlToBlob(pdfRecord.dataUrl);
+          art.pdfUrl = await uploadPdfToStorage(blob, pdfRecord.name || `${art.title}.pdf`);
+          uploadedCount++;
+        }
+      }
+
+      // 7. Write complete updated store to Supabase
+      await syncEntireStoreToSupabase(current);
+      storeRef.current = current;
+      setStoreState(current);
+      savePortfolioStore(current);
+      setSaveStatus('saved');
+
+      return {
+        success: true,
+        message: `Successfully migrated ${uploadedCount} media files and all content to Supabase Cloud!`
+      };
+    } catch (err: any) {
+      setSaveStatus('error');
+      setLastSaveError(err.message || 'Migration failed');
+      throw err;
+    }
+  }, [session]);
 
   return {
     store,
@@ -273,6 +508,19 @@ export function usePersistentPortfolio() {
     editCount,
     resetEditCount: () => setEditCount(0),
     isStorageBlocked,
-    isPersisted
+    isPersisted,
+    isLoading,
+    isDbConnected,
+    isConfigured: isSupabaseConfigured,
+    session,
+    user,
+    isAuthenticated: Boolean(session),
+    loginAdmin,
+    logoutAdmin,
+    changeAdminPassword,
+    uploadImage,
+    uploadPdf,
+    refreshFromCloud,
+    importFromBrowserToCloud
   };
 }
