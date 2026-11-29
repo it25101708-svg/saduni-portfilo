@@ -96,8 +96,11 @@ CREATE POLICY "Admin Delete Pillars" ON pillars FOR DELETE TO authenticated USIN
 
 DROP POLICY IF EXISTS "Admin Insert Philosophy Photos" ON philosophy_photos;
 CREATE POLICY "Admin Insert Philosophy Photos" ON philosophy_photos FOR INSERT TO authenticated WITH CHECK (auth.role() = 'authenticated');
-DROP POLICY IF EXISTS "Admin Update Philosophy Photos" ON philosophy_photos FOR UPDATE TO authenticated USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
-DROP POLICY IF EXISTS "Admin Delete Philosophy Photos" ON philosophy_photos FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
+DROP POLICY IF EXISTS "Admin Update Philosophy Photos" ON philosophy_photos;
+CREATE POLICY "Admin Update Philosophy Photos" ON philosophy_photos FOR UPDATE TO authenticated USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Admin Delete Philosophy Photos" ON philosophy_photos;
+CREATE POLICY "Admin Delete Philosophy Photos" ON philosophy_photos FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
 
 DROP POLICY IF EXISTS "Admin Insert Experience" ON experience;
 CREATE POLICY "Admin Insert Experience" ON experience FOR INSERT TO authenticated WITH CHECK (auth.role() = 'authenticated');
