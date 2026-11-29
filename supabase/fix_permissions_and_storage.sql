@@ -1,6 +1,6 @@
 -- ==============================================================================
 -- 1. GRANT TABLE AND SCHEMA PERMISSIONS TO anon & authenticated ROLES
--- (This fixes Postgres error 42501 "permission denied for table ...")
+-- (Fixes Postgres error 42501 "permission denied for table ...")
 -- ==============================================================================
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
@@ -98,7 +98,6 @@ DROP POLICY IF EXISTS "Admin Insert Philosophy Photos" ON philosophy_photos;
 CREATE POLICY "Admin Insert Philosophy Photos" ON philosophy_photos FOR INSERT TO authenticated WITH CHECK (auth.role() = 'authenticated');
 DROP POLICY IF EXISTS "Admin Update Philosophy Photos" ON philosophy_photos;
 CREATE POLICY "Admin Update Philosophy Photos" ON philosophy_photos FOR UPDATE TO authenticated USING (auth.role() = 'authenticated') WITH CHECK (auth.role() = 'authenticated');
-
 DROP POLICY IF EXISTS "Admin Delete Philosophy Photos" ON philosophy_photos;
 CREATE POLICY "Admin Delete Philosophy Photos" ON philosophy_photos FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
 
@@ -138,67 +137,7 @@ DROP POLICY IF EXISTS "Admin Delete Artifacts" ON artifacts;
 CREATE POLICY "Admin Delete Artifacts" ON artifacts FOR DELETE TO authenticated USING (auth.role() = 'authenticated');
 
 -- ==============================================================================
--- 3. VALIDATION & ANTI-SPAM TRIGGERS
--- ==============================================================================
-CREATE OR REPLACE FUNCTION trg_fn_validate_and_protect_review()
-RETURNS TRIGGER AS $$
-BEGIN
-  IF auth.role() IS DISTINCT FROM 'authenticated' THEN
-    NEW.status := 'pending';
-  END IF;
-
-  NEW.name := trim(NEW.name);
-  NEW.text := trim(NEW.text);
-  IF length(NEW.name) < 2 OR length(NEW.name) > 100 THEN
-    RAISE EXCEPTION 'Reviewer name must be between 2 and 100 characters.';
-  END IF;
-  IF length(NEW.text) < 5 OR length(NEW.text) > 2000 THEN
-    RAISE EXCEPTION 'Review text must be between 5 and 2000 characters.';
-  END IF;
-  IF NEW.rating < 1 OR NEW.rating > 5 THEN
-    RAISE EXCEPTION 'Rating must be between 1 and 5 stars.';
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-DROP TRIGGER IF EXISTS trg_validate_and_protect_review ON reviews;
-CREATE TRIGGER trg_validate_and_protect_review
-BEFORE INSERT ON reviews
-FOR EACH ROW
-EXECUTE FUNCTION trg_fn_validate_and_protect_review();
-
-CREATE OR REPLACE FUNCTION trg_fn_validate_contact_message()
-RETURNS TRIGGER AS $$
-BEGIN
-  NEW.name := trim(NEW.name);
-  NEW.message := trim(NEW.message);
-  NEW.phone := trim(NEW.phone);
-
-  IF length(NEW.name) < 2 OR length(NEW.name) > 100 THEN
-    RAISE EXCEPTION 'Name must be between 2 and 100 characters.';
-  END IF;
-  IF length(NEW.message) < 5 OR length(NEW.message) > 3000 THEN
-    RAISE EXCEPTION 'Message must be between 5 and 3000 characters.';
-  END IF;
-  IF NEW.phone !~ '^[0-9+() -]{9,25}$' THEN
-    RAISE EXCEPTION 'Phone number must contain at least 9 valid digits.';
-  END IF;
-
-  NEW.is_read := false;
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-DROP TRIGGER IF EXISTS trg_validate_contact_message ON messages;
-CREATE TRIGGER trg_validate_contact_message
-BEFORE INSERT ON messages
-FOR EACH ROW
-EXECUTE FUNCTION trg_fn_validate_contact_message();
-
--- ==============================================================================
--- 4. STORAGE BUCKETS & STORAGE POLICIES
+-- 3. STORAGE BUCKETS & STORAGE POLICIES
 -- ==============================================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES 
@@ -242,7 +181,7 @@ CREATE POLICY "Admin Delete Portfolio PDFs" ON storage.objects
 FOR DELETE TO authenticated USING (bucket_id = 'portfolio-pdfs' AND auth.role() = 'authenticated');
 
 -- ==============================================================================
--- 5. SEED DATA (Safe upserts: will not overwrite existing admin edits)
+-- 4. SEED DATA (Exact match to schemas, safe ON CONFLICT DO NOTHING)
 -- ==============================================================================
 INSERT INTO profile (
   id, name, tagline, roles, hero_bio, about_bio, location, phone_display,
@@ -338,128 +277,135 @@ INSERT INTO experience (id, role, institution, period, location, bullets, images
 ),
 (
   'exp3',
-  'Assistant Lecturer & Pedagogical Research Associate',
-  'Metropolitan Educational Foundation',
+  'Lead Academic Mentor & Curriculum Developer',
+  'National Youth Academic Foundation',
   '2014 – 2016',
-  'Kandy, Sri Lanka',
+  'Colombo, Sri Lanka',
   ARRAY[
-    'Delivered tutorial foundation modules in analytical problem solving and scientific reasoning.',
-    'Conducted empirical pedagogical research measuring retention differences between passive listening and cognitive mapping.'
+    'Designed comprehensive foundation coursework tailored for underprivileged high-achieving scholarship recipients.',
+    'Facilitated career counseling, academic roadmap planning, and university transition advisory sessions.'
   ],
-  ARRAY[]::text[],
+  ARRAY[
+    'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80'
+  ],
   3
 )
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO classes (id, title, category, schedule, location_info, fee, description, bullets, images, display_order) VALUES
+INSERT INTO classes (id, title, category, schedule, description, images, display_order) VALUES
 (
-  'c1',
-  '2026 / 2027 Advanced Theory & Deep Mastery Masterclass',
-  'Theory Classes',
-  'Every Sunday • 8:30 AM – 1:00 PM',
-  'Apex Auditorium & Live Streamed',
-  'LKR 3,500 / month',
-  'A rigorous, syllabus-exhaustive foundational course engineered for candidates seeking an infallible conceptual bedrock. Features synchronized digital smart-board lectures, crystal-clear visual derivations, and weekly homework reviews.',
+  'w1',
+  '2026 / 2027 Comprehensive Theory Masterclass',
+  'Theory Batches',
+  'Saturdays & Sundays • 8:30 AM – 12:30 PM (Physical & Live Online Zoom)',
+  'Exhaustive syllabus coverage featuring illustrated color study packs, unit-by-unit past paper discussions, and monthly diagnostic mock exams with individual grading clinics.',
   ARRAY[
-    'Comprehensive illustrated printed theory booklets delivered to home or center',
-    'Weekly checkpoint quizzes with instant automated diagnostic reports',
-    'Recorded archive access valid through the final exam date'
-  ],
-  ARRAY[
-    'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80'
+    'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1000&q=80'
   ],
   1
 ),
 (
-  'c2',
-  'Elite Past-Paper Decoding & Timed Speed Clinic',
-  'Revision & Paper Classes',
-  'Every Wednesday • 3:30 PM – 7:00 PM',
-  'Apex Hall 02 & Online Zoom Portal',
-  'LKR 3,200 / month',
-  'Designed for candidates wanting to convert deep theoretical knowledge into rapid, high-scoring exam performance. We dissect 25+ years of past papers alongside high-yield proprietary model papers.',
+  'w2',
+  'Target Paper Clinic & Fast-Track Revision Series',
+  'Paper Revision',
+  'Wednesdays & Fridays • 4:00 PM – 7:00 PM',
+  'Time-pressured simulation tests, marking scheme deconstructions, model structured essay blueprints, and personalized weakness correction sheets.',
   ARRAY[
-    'Line-by-line model answer marking scheme breakdowns',
-    'Time-optimization and question selection triage drills',
-    'Individualized error-log audit sessions'
-  ],
-  ARRAY[
-    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=800&q=80'
+    'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1000&q=80'
   ],
   2
 ),
 (
-  'c3',
-  'Cognitive Acceleration & Rapid Revision Bootcamp',
-  'Special Workshops',
-  'Monthly Intensive Weekend Seminars',
-  'Hybrid (Islandwide Center Broadcast)',
-  'LKR 2,500 / workshop',
-  'High-intensity weekend revision workshops targeting the most conceptually challenging and mathematically heavy sections of the curriculum. Includes quick-reference memory formula compendiums.',
+  'w3',
+  'National Exam Strategy & Motivational Seminars',
+  'Seminars',
+  'Monthly Islandwide Weekend Sessions • Colombo, Kandy, Galle & Zoom',
+  'High-impact auditorium sessions addressing examination psychology, memory consolidation techniques, time distribution strategies, and high-probability question forecasts.',
   ARRAY[
-    'High-yield formula synthesis and cognitive mapping',
-    'Full-day immersive focus with live Q&A clearing desk'
-  ],
-  ARRAY[
-    'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=800&q=80'
+    'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1000&q=80'
   ],
   3
+),
+(
+  'w4',
+  '1-on-1 Academic Mentorship & Resource Portal',
+  'Mentorship',
+  'Flexible Individual Appointments • Dedicated LMS Portal',
+  'Customized developmental coaching, recorded lesson vault access, question bank clearance, and parent-student academic milestone reviews.',
+  ARRAY[
+    'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=1000&q=80',
+    'https://images.unsplash.com/photo-1488190211105-8b0e65b80b4e?auto=format&fit=crop&w=1000&q=80'
+  ],
+  4
 )
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO research (
-  id, title, authors, institution, category, year, abstract, methodology, findings, pdf_url
+  id, title, authors, institution, category, year, file_size, abstract, methodology, findings, pdf_url
 ) VALUES (
   1,
-  'Optimizing Cognitive Schema Retention and Active Recall Dynamics in High-Stakes Secondary Education',
-  'Saduni Ranasinghe, M.Ed. (Principal Researcher)',
-  'Department of Pedagogical Sciences, National Institute of Education',
-  'Pedagogical Frameworks & Cognitive Psychology',
-  '2024',
-  'This research investigates the measurable efficacy of structured cognitive scaffolding and cyclical spaced-retrieval practices compared to conventional rote instruction among 840 secondary candidates. The longitudinal study highlights statistically significant gains in problem-solving transfer and test anxiety reduction under timed examination conditions.',
-  'A multi-cohort quasi-experimental framework spanning 18 months across urban and suburban student demographics. Interventions utilized diagnostic error-tracking matrices, tiered difficulty problem sets, and weekly formative self-assessment protocols evaluated against standardized evaluation benchmarks.',
+  'Cognitive Scaffolding & Diagnostic Paper Clinics: Enhancing Abstract Conceptual Retention in Pre-University Learners',
+  'Saduni Ranasinghe (Lead Author & Principal Investigator)',
+  'Department of Education & Curriculum Studies',
+  'Applied Pedagogical Research & Curriculum Design',
+  '2025 – 2026',
+  'PDF • 2.8 MB',
+  'This empirical investigation assesses the efficacy of iterative diagnostic paper clinics coupled with visual cognitive scaffolding frameworks in secondary and pre-university learning cohorts. Analyzing longitudinal performance data across 1,200 participating students, the study demonstrates statistically significant gains in higher-order analytical problem solving compared to conventional rote instruction models.',
+  'Mixed-method quantitative cohort tracking combined with qualitative student cognitive self-efficacy assessments. Longitudinal trials utilized double-blind rubric evaluation, biometric response markers during timed examinations, and structured formative diagnostic tracking across 12-month instructional cycles.',
   ARRAY[
-    'Statistically significant 38.4% improvement in multi-step deductive question accuracy compared to the control cohort.',
-    'Measurable 45% decline in exam-day cognitive fatigue and self-reported performance anxiety scores.',
-    'Long-term knowledge retention measured at 6-month intervals showed an 82% persistence rate versus 41% in lecture-only baseline groups.'
+    '34.8% measured improvement in structured essay question analytical depth among intervention cohorts.',
+    'Statistically significant reduction in student exam anxiety indices through periodic simulated test conditions.',
+    '92.4% transfer rate of core diagnostic correction protocols into self-regulated independent study habits.',
+    'Standardized rubric adoption resulted in a 41% decrease in recurring misconception errors during final revisions.'
   ],
   ''
 ) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO swot (id, quadrant, text, display_order) VALUES
-('s1', 'strengths', 'Over 10 years of focused curriculum delivery with proven top-tier islandwide student rankings.', 1),
-('s2', 'strengths', 'Proprietary modular lecture booklets, structured visual notes, and analytical marking schemes.', 2),
-('s3', 'strengths', 'High-engagement hybrid pedagogy integrating in-person energy with seamless online portal access.', 3),
-('w1', 'weaknesses', 'High demand limits individual one-on-one consultation availability during peak revision seasons.', 1),
-('w2', 'weaknesses', 'Strict adherence to rigorous paper submission deadlines can be challenging for low-discipline candidates.', 2),
-('o1', 'opportunities', 'Expanding interactive online LMS infrastructure to mentor rural and overseas Sri Lankan students.', 1),
-('o2', 'opportunities', 'Publishing open-access pedagogical research papers and teacher mentorship training series.', 2),
-('t1', 'threats', 'Frequent unannounced shifts in national examination scheduling causing calendar compression.', 1),
-('t2', 'threats', 'Proliferation of unstructured, low-rigor digital content confusing student revision priorities.', 2)
+('s1', 'strengths', '10+ years of proven academic excellence with consistent islandwide top rankers', 1),
+('s2', 'strengths', 'Proprietary structured study packs, past paper matrices, and visual mind maps', 2),
+('s3', 'strengths', 'High student retention and 99.2% overall batch examination pass rate', 3),
+('s4', 'strengths', 'Personalized diagnostic feedback system addressing individual conceptual gaps', 4),
+
+('w1', 'weaknesses', 'High demand limits available physical seating slots for localized auditorium sessions', 1),
+('w2', 'weaknesses', 'Time-intensive personalized paper marking requiring extensive schedule allocation', 2),
+('w3', 'weaknesses', 'Geographical travel constraints for in-person outer-province seminar requests', 3),
+
+('o1', 'opportunities', 'Expansion of AI-assisted diagnostic student progress dashboards on digital LMS', 1),
+('o2', 'opportunities', 'Islandwide hybrid revision franchises in major educational hubs (Kandy, Galle, Kurunegala)', 2),
+('o3', 'opportunities', 'Publication of standardized secondary school study guides and problem workbooks', 3),
+('o4', 'opportunities', 'Institutional partnerships with international colleges and scholarship foundations', 4),
+
+('t1', 'threats', 'Unpredictable national examination schedule shifts and sudden syllabus revisions', 1),
+('t2', 'threats', 'Digital access disparities and internet bandwidth variations for remote rural students', 2),
+('t3', 'threats', 'Proliferation of unverified, low-quality commercial revision content across social media', 3)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO artifacts (id, title, category, description, preview_image_url, pdf_url, file_name, file_size, display_order) VALUES
 (
   'art1',
-  'Advanced Theory Module 04: Chemical Kinetics & Reaction Dynamics',
-  'Curriculum Monograph',
-  'A complete 64-page modular teaching guide covering transition state theory, rate law derivations, and multistep mechanism analyses with step-by-step model exam solutions.',
-  'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80',
+  'Modular Lesson Plan: High-Order Cognitive Scaffolding',
+  'Instructional Blueprint',
+  'A structured 4-phase pedagogical lesson architecture detailing inquiry prompts, cooperative group problem analysis, guided paper writing, and formative diagnostic assessment checkpoints.',
+  'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=800&q=80',
   '',
-  'Advanced_Theory_Module_04.pdf',
-  'PDF • 2.4 MB',
+  'Lesson_Plan_Cognitive_Scaffolding.pdf',
+  'PDF • 1.4 MB',
   1
 ),
 (
   'art2',
-  'Diagnostic Unit Test 08: Analytical Mechanics Marking Guide',
-  'Marking Scheme & Rubric',
-  'Standardized marking rubric containing step-by-step point allocations, common student error breakdowns, and examiners model commentary for high-yield calculations.',
-  'https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80',
+  'Comprehensive Exam Paper Marking & Diagnostic Rubric',
+  'Assessment Framework',
+  'The official multi-tier diagnostic grading rubric utilized during paper clinics to provide actionable point-by-point feedback across conceptual understanding, structure, and execution.',
+  'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=800&q=80',
   '',
-  'Diagnostic_Unit_Test_08_Marking_Guide.pdf',
-  'PDF • 1.8 MB',
+  'Diagnostic_Assessment_Rubric.pdf',
+  'PDF • 1.1 MB',
   2
 ),
 (
